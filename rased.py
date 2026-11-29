@@ -44,7 +44,43 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import quote, quote_plus, urlparse
 
-VERSION = "2026.11.26"
+VERSION = "2026.11.29"
+
+
+def _no_console_window():
+    """يمنع بقاء النافذة السوداء (cmd) مفتوحة بجانب البرنامج على ويندوز، مهما كانت طريقة التشغيل.
+    للإبقاء عليها لمتابعة الرسائل: شغّل البرنامج مع الخيار --console (أو من داخل VS Code)."""
+    if os.name != "nt" or "--console" in sys.argv or "--selftest" in sys.argv or os.environ.get("RASED_CONSOLE"):
+        return
+    if os.environ.get("TERM_PROGRAM") == "vscode" or os.environ.get("VSCODE_PID"):
+        return
+    try:
+        import ctypes
+        if not ctypes.windll.kernel32.GetConsoleWindow():
+            return                              # لا توجد نافذة سوداء أصلاً (pythonw أو exe بلا وحدة تحكم)
+    except Exception:
+        return
+    if not getattr(sys, "frozen", False):
+        # تشغيل الملف بـ python.exe (نقر مزدوج، اختصار، START.bat قديم): نعيد تشغيله بـ pythonw بلا نافذة
+        pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        if os.path.exists(pyw):
+            import subprocess
+            try:
+                subprocess.Popen([pyw, os.path.abspath(__file__)] + sys.argv[1:], cwd=os.path.dirname(os.path.abspath(__file__)),
+                                 creationflags=0x00000008 | 0x00000200)   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+                os._exit(0)
+            except Exception:
+                pass
+    # نسخة exe قديمة بُنيت بنافذة سوداء، أو تعذّر pythonw: نفصل البرنامج عن النافذة فتُغلق وحدها
+    try:
+        ctypes.windll.kernel32.FreeConsole()
+        _nul = open(os.devnull, "w", encoding="utf-8")
+        sys.stdout = sys.stderr = _nul
+    except Exception:
+        pass
+
+
+_no_console_window()
 
 # التشغيل بلا نافذة سوداء (pythonw أو exe بلا وحدة تحكم): نوجّه المخرجات إلى «لا شيء» حتى لا تتعطل الطباعة
 if sys.stdout is None or sys.stderr is None:
@@ -96,13 +132,16 @@ except Exception:
     pass
 
 # ───────────────────────── الإعدادات ─────────────────────────
-if getattr(sys, "frozen", False):          # نسخة exe: البيانات بجانب الملف التنفيذي لا في المجلد المؤقت
+IS_ANDROID = os.environ.get("RASED_ANDROID") == "1"     # نسخة الهاتف (تطبيق APK)
+if os.environ.get("RASED_HOME"):             # مجلد بيانات يحدده المشغّل (تطبيق أندرويد)
+    BASE_DIR = os.environ["RASED_HOME"]
+elif getattr(sys, "frozen", False):          # نسخة exe: البيانات بجانب الملف التنفيذي لا في المجلد المؤقت
     BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "rased.db")
 SOURCES_PATH = os.path.join(BASE_DIR, "rased_sources.json")
-PORT = 5050
+PORT = int(os.environ.get("RASED_PORT") or 5050)
 FETCH_INTERVAL = 600          # كل 10 دقائق
 MAX_ITEMS_PER_FEED = 25
 RETENTION_DAYS = 14          # الأخبار
@@ -157,7 +196,12 @@ CATEGORIES = [
 # المصادر الافتراضية في ملف مستقل: sources_default.py
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
-if not os.path.exists(os.path.join(BASE_DIR, "sources_default.py")):
+try:                                       # موجود بجانب البرنامج، أو مدمج داخل نسخة exe
+    import sources_default as _sd_probe  # noqa: F401
+    _need_sources = False
+except ImportError:
+    _need_sources = True
+if _need_sources:
     # وصل rased.py وحده من تحديث نسخة قديمة: ننزّل ملف المصادر من المستودع قبل المتابعة
     try:
         _repo = DEFAULT_REPO
@@ -1857,7 +1901,7 @@ def api_meta():
         tags=[{"tag": t, "count": c} for t, c in tag_counter.most_common(24)],
         keywords=get_keywords(), state=STATE, pending=pending, now=now(),
         hour=q("SELECT COUNT(*) c FROM items WHERE published >= ?", (now() - 3600,), one=True)["c"],
-        update={"ready": UPDATE["ready"], "version": UPDATE["remote_version"]}, version=VERSION,
+        update={"ready": UPDATE["ready"], "version": UPDATE["remote_version"]}, version=VERSION, android=IS_ANDROID,
         media={n_: (f"{k_[0]} · {k_[1]}" if k_[1] else k_[0]) for n_, k_ in _ML.items()},
         sanc_new=q("SELECT COUNT(*) c FROM sanctions WHERE is_new=1 AND first_seen >= ?", (now() - 7 * 86400,), one=True)["c"],
         threat=threat_index(),
@@ -3331,6 +3375,8 @@ def _sha(data):
 
 def _local(path):
     pth = os.path.join(BASE_DIR, path)
+    if not os.path.exists(pth) and getattr(sys, "_MEIPASS", ""):
+        pth = os.path.join(sys._MEIPASS, path)      # نسخة exe: نقارن بالملفات المدمجة فيها
     if os.path.exists(pth):
         with open(pth, "rb") as f:
             return f.read()
@@ -3347,6 +3393,7 @@ def check_update(apply=True):
         raw = f"https://raw.githubusercontent.com/{c['repo']}/{c['branch']}/"
         H = {**HEADERS, "Cache-Control": "no-cache"}
         files = list(APP_FILES)
+        frozen = bool(getattr(sys, "frozen", False))
         try:                                  # قائمة الملفات في المستودع (files.json)
             mr = requests.get(raw + "files.json", headers=H, timeout=30)
             if mr.status_code == 200:
@@ -3355,6 +3402,9 @@ def check_update(apply=True):
                     files = [f for f in listed if isinstance(f, str) and re.fullmatch(r"[\w\-./]+", f) and ".." not in f]
         except Exception:
             pass
+        if frozen or IS_ANDROID:              # exe والهاتف: المكتبات مدمجة، نحدّث ملفات البرنامج والواجهة فقط
+            files = [f for f in files if f.endswith(".py") and "/" not in f and f not in ("start.py", "build_exe.py")
+                     or f.startswith("ui/")]
         new = {}
         for f in files:
             r = requests.get(raw + f, headers=H, timeout=90)
@@ -3416,6 +3466,8 @@ def update_loop():
 
 
 def restart_self():
+    if IS_ANDROID:                          # على الهاتف يعيد التطبيقُ نفسه تشغيلَ المحرك
+        return
     import subprocess
     env = {k: v for k, v in os.environ.items() if k != "RASED_EXTERNAL"}
     cmd = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, os.path.join(BASE_DIR, "rased.py")]
@@ -4648,7 +4700,32 @@ def api_translate_test():
 
 
 # ───────────────────────── التشغيل ─────────────────────────
-if __name__ == "__main__":
+def selftest():
+    """فحص سريع تستخدمه أداة البناء الآلية على GitHub للتأكد أن نسخة exe كاملة."""
+    errs = []
+    if not os.path.exists(os.path.join(ui_dir(), "index.html")):
+        errs.append("ui")
+    if len(DEFAULT_FEEDS) < 50:
+        errs.append("sources")
+    for mod in ("flask", "feedparser", "requests", "webview"):
+        try:
+            __import__(mod)
+        except Exception as e:
+            errs.append(f"{mod}: {e}")
+    opt = []
+    for mod in ("curl_cffi", "trafilatura", "deep_translator"):
+        try:
+            __import__(mod)
+            opt.append(mod)
+        except Exception:
+            pass
+    with open(os.path.join(BASE_DIR, "selftest.txt"), "w", encoding="utf-8") as f:
+        f.write(f"version={VERSION}\nerrors={errs}\noptional={opt}\n")
+    os._exit(1 if errs else 0)
+
+
+def start_services():
+    """تهيئة قاعدة البيانات وتشغيل حلقات الجلب والترجمة والتحليل في الخلفية."""
     init_db()
     threading.Thread(target=safe(ensure_ui), daemon=True).start()
     cleanup_removed()
@@ -4665,6 +4742,17 @@ if __name__ == "__main__":
     threading.Thread(target=sanctions_loop, daemon=True).start()
     threading.Thread(target=archiver_loop, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
+
+
+def serve_forever(host="127.0.0.1"):
+    """يشغّل خادم الواجهة (يُستدعى من تطبيق الهاتف)."""
+    app.run(host=host, port=PORT, debug=False, threaded=True, use_reloader=False)
+
+
+if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        selftest()
+    start_services()
     RUN_HOST = "0.0.0.0" if kv_get("lan") == "1" else "127.0.0.1"
     if RUN_HOST == "0.0.0.0":
         log.info("الوصول من الشبكة المحلية مفعّل: http://%s:%s", lan_ip(), PORT)

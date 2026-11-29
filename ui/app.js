@@ -159,6 +159,7 @@ async function loadMeta(){
  META.categories.forEach(c=>CAT[c.key]=c);
  renderNav();renderTags();renderStatus();renderPanels();renderSources();
  $('#live').innerHTML=`<i></i>مباشر <b>${META.hour}</b> خبراً في آخر ساعة`;
+ document.body.classList.toggle('android',!!(META.android||window.AndroidBridge));
  updBanner();
  $('#sbSources').textContent=`SOURCES ${META.health.ok}/${META.health.ok+META.health.fail}`;
  $('#sbTr').textContent=`TRANSLATION QUEUE ${META.pending}`;
@@ -174,7 +175,7 @@ function renderNav(){
  META.categories.forEach(c=>h+=navi(c.key,c.name,c.color,c.day,c.key==='tweets'||c.key==='keywords'?null:c.day/max));
  h+='<div class="navgrp">TOOLS / الأدوات</div>'+navi('centers','دليل المراكز','var(--acc)',CENTERS.length||'')+navi('countries','الدول','var(--acc)',CTY.length||'')+navi('books','مكتبة الكتب','var(--gold)',BOOKS_N||'')+navi('writer','كاتب المقالات','var(--acc)','')+navi('bot','بوت تيليغرام','#38BDF8',BOTON?'يعمل':'')+navi('sanctions','العقوبات والتصنيفات','#E11D48',META.sanc_new||'')+navi('cases','ملفات القضايا','var(--gold)','')+navi('archive','الأرشيف','var(--acc)','')+navi('saved','المحفوظات','var(--gold)',savedList().length||'')+navi('settings','الإعدادات','var(--muted)','')+navi('health','صحة المصادر والترجمة',META.health.fail||META.tr_stats.down?'var(--red)':'var(--green)',META.health.fail?META.health.fail+' متعطل':'');
  $('#nav').innerHTML=h;
- $('#sidefoot').innerHTML=`SOURCES <b>${META.health.ok}/${META.health.ok+META.health.fail}</b><br>TRANSLATION QUEUE <b>${META.pending}</b><br>LAST CYCLE <b>${META.state.last_cycle?ago(META.state.last_cycle):'…'}</b>`}
+ $('#sidefoot').innerHTML=`<div class="mskins">${[['neon','#1EA7FF'],['ops','#2DD4BF'],['gold','#C9A45C'],['light','#EEF1F5']].map(([k,c])=>`<button data-skin="${k}" class="${document.documentElement.dataset.theme===k?'on':''}" aria-label="نمط التصميم"><i style="background:${c}"></i></button>`).join('')}</div>SOURCES <b>${META.health.ok}/${META.health.ok+META.health.fail}</b><br>TRANSLATION QUEUE <b>${META.pending}</b><br>LAST CYCLE <b>${META.state.last_cycle?ago(META.state.last_cycle):'…'}</b>`}
 function renderTags(){const h=META.tags.length?META.tags.map(t=>`<button class="tag${S.tag===t.tag?' on':''}" data-tag="${esc(t.tag)}">${esc(t.tag)} <em>${t.count}</em></button>`).join(''):'<span class="count">تظهر بعد ترجمة العناصر.</span>';$('#tags').innerHTML=h;$('#dashTags').innerHTML=h}
 function renderSources(){
  const uniq=[...new Set(META.sources.filter(s=>S.cat==='all'||s.cat===S.cat).map(s=>s.name))];
@@ -202,7 +203,26 @@ function renderPanels(){
  $('#kwchips').innerHTML=META.keywords.map(w=>`<span class="chip" style="--cc:var(--gold)"><button data-tag="★${esc(w)}">${esc(w)}</button><button class="x" data-kwdel="${esc(w)}" aria-label="حذف ${esc(w)}">×</button></span>`).join('')}
 
 /* التنقل */
+function closeDrawer(){document.body.classList.remove('drawer')}
+function syncTabbar(){const c=S.cat==='center'||S.cat==='research'?'centers':S.cat;
+ document.querySelectorAll('#tabbar [data-cat]').forEach(b=>b.classList.toggle('on',b.dataset.cat===c));
+ $('#morebtn').classList.toggle('on',!['dash','qual','all','centers'].includes(c))}
+$('#menubtn').onclick=$('#morebtn').onclick=()=>document.body.classList.toggle('drawer');
+$('#scrim').onclick=closeDrawer;
+$('#searchbtn').onclick=()=>{const c=$('.chrome');c.classList.toggle('searchopen');if(c.classList.contains('searchopen'))setTimeout(()=>$('#q').focus(),30)};
+/* زر الرجوع في تطبيق الهاتف: يُرجع true إن عالجه */
+window.__androidBack=function(){
+ if(document.body.classList.contains('drawer')){closeDrawer();return true}
+ const cp=$('#casepick');if(cp){cp.remove();return true}
+ if(!$('#cmdk').hidden){cmdClose();return true}
+ if($('#dlg').open){$('#dlg').close();return true}
+ if(!$('#wall').hidden){wallStop();return true}
+ if($('.chrome').classList.contains('searchopen')){$('.chrome').classList.remove('searchopen');return true}
+ if(S.cat==='center'){setView('centers');return true}
+ if(S.cat!=='dash'){setView('dash');return true}
+ return false};
 function setView(cat){
+ closeDrawer();
  if(!QSETTING){QALL=false;if(S.q||$('#q').value){S.q='';$('#q').value='';Object.values(QLOCAL).forEach(sel=>{const el=$(sel);if(el&&el.value){el.value='';el.dispatchEvent(new Event('input'))}})}}
  S.cat=cat;S.source='';S.tag='';S.page=1;if(cat!=='center')S.center='';if(cat!=='country')S.country='';
  $('#title').textContent=EXTRA[cat]||CAT[cat]?.name||'';
@@ -227,7 +247,7 @@ function setView(cat){
  $('#qualfilter').hidden=cat!=='qual';if(cat!=='qual')S.event='';
  $('#newpill').hidden=true;document.title=TITLE_DEFAULT;
  if(META){renderNav();renderSources();renderPanels();renderTags()}
- renderActiveTag();updScope();window.scrollTo({top:0});
+ renderActiveTag();updScope();syncTabbar();window.scrollTo({top:0});
  if(cat==='research')$('#source').hidden=true;
  if(cat==='dash')return loadDash();
  if(cat==='tweets')return loadTgBoard();
@@ -743,8 +763,10 @@ async function wGenerate(){
 async function wSave(auto){if(!WBODY.trim())return;
  try{const d=await api('/api/articles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:WSAVED,topic:$('#wtopic').value.trim(),type:$('#wtype').value,length:$('#wlen').value,lang:$('#wlang').value,engine:WCFG?.provider,body:WBODY})});
   WSAVED=d.id;loadArticles();if(!auto)toast('حُفظ المقال')}catch(e){toast('تعذّر الحفظ')}}
-function wPdf(){const m=WBODY.match(/^#\s*(.+)/m);const w=window.open('','_blank');
- w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(m?m[1]:'مقال')}</title><link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&family=Noto+Kufi+Arabic:wght@700&display=swap" rel="stylesheet"><style>@page{size:A4;margin:20mm 18mm}body{font:13pt/2 "Noto Naskh Arabic",Arial,sans-serif;color:#111;max-width:760px;margin:0 auto;padding:20px}h1{font:700 21pt/1.5 "Noto Kufi Arabic",Arial}h2{font:700 15pt/1.6 "Noto Kufi Arabic",Arial;margin-top:22px}h3{font:700 13pt "Noto Kufi Arabic",Arial}p{text-align:justify;margin:0 0 12px}a{color:#333;word-break:break-all}</style></head><body>${md(WBODY)}<script>addEventListener('load',()=>setTimeout(()=>print(),700))<\/script></body></html>`);w.document.close()}
+function wPdfHtml(m){return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(m?m[1]:'مقال')}</title><link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&family=Noto+Kufi+Arabic:wght@700&display=swap" rel="stylesheet"><style>@page{size:A4;margin:20mm 18mm}body{font:13pt/2 "Noto Naskh Arabic",Arial,sans-serif;color:#111;max-width:760px;margin:0 auto;padding:20px}h1{font:700 21pt/1.5 "Noto Kufi Arabic",Arial}h2{font:700 15pt/1.6 "Noto Kufi Arabic",Arial;margin-top:22px}h3{font:700 13pt "Noto Kufi Arabic",Arial}p{text-align:justify;margin:0 0 12px}a{color:#333;word-break:break-all}</style></head><body>${md(WBODY)}<script>addEventListener('load',()=>setTimeout(()=>print(),700))<\/script></body></html>`}
+function wPdf(){const m=WBODY.match(/^#\s*(.+)/m);
+ if(window.AndroidBridge){AndroidBridge.printHtml(wPdfHtml(m).replace(/<script>[\s\S]*?<\/script>/,''),m?m[1]:'مقال');return}
+ const w=window.open('','_blank');w.document.write(wPdfHtml(m));w.document.close()}
 $('#wgo').onclick=wGenerate;
 $('#wstop').onclick=()=>{if(WABORT)WABORT.abort()};
 $('#wcopy').onclick=()=>navigator.clipboard.writeText(WBODY).then(()=>toast('نُسخ النص'));
@@ -1074,6 +1096,7 @@ document.addEventListener('click',e=>{
  if(ds.cregion!==undefined){CF.region=ds.cregion;document.querySelectorAll('#cregion button').forEach(b=>b.classList.toggle('on',b===t));CMP=1;searchCenterItems();return renderCenterGrid()}
  if(ds.ccat!==undefined){CF.cat=ds.ccat;document.querySelectorAll('#ccat button').forEach(b=>b.classList.toggle('on',b===t));CMP=1;searchCenterItems();return renderCenterGrid()}
  if(t.id==='trtest')return trTest();
+ if((t.id==='updgo'||t.id==='updgo2')&&window.AndroidBridge){toast('يجري إعادة تشغيل التطبيق…');setTimeout(()=>AndroidBridge.restart(),400);return}
  if(t.id==='updgo'||t.id==='updgo2'){toast('يجري إعادة التشغيل…');api('/api/update/restart',{method:'POST'}).catch(()=>{});setTimeout(()=>location.reload(),6000);return}
  if(t.id==='updlater'){sessionStorage.setItem('upd_later','1');$('#updbar').hidden=true;return}
  if(t.id==='updsave'){api('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo:$('#updrepo').value,branch:$('#updbranch').value})}).then(()=>{toast('حُفظ');loadUpdBox()});return}

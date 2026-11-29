@@ -1,0 +1,65 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+// رقم الإصدار يُمرَّر من البناء الآلي (مأخوذ من VERSION في rased.py)
+def appVersion = project.findProperty("appVersion") ?: "1.0"
+def appCode = (project.findProperty("appCode") ?: "1") as Integer
+def ksFile = System.getenv("ANDROID_KEYSTORE_FILE")
+
+android {
+    namespace 'com.alshami.abuzubaida'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.alshami.abuzubaida"
+        minSdk 24
+        targetSdk 34
+        versionCode appCode
+        versionName appVersion
+        ndk {
+            abiFilters "arm64-v8a", "armeabi-v7a"
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (ksFile) {
+                storeFile file(ksFile)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASS")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: "abuzubaida"
+                keyPassword System.getenv("ANDROID_KEYSTORE_PASS")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ksFile ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version "3.11"
+        def bp = System.getenv("BUILD_PYTHON")
+        if (bp) { buildPython bp }
+        pyc {
+            src false        // نُبقي ملفات .py كما هي لأن التطبيق ينسخها ويحدّثها
+        }
+        pip {
+            install "flask"
+            install "feedparser"
+            install "requests"
+            install "deep-translator"
+        }
+    }
+}

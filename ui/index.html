@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-theme="neon">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>مركز أبو زبيدة للتتبع والرصد</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#060B13">
@@ -25,6 +25,7 @@
     <span class="hide-sm" id="sbTr"></span>
   </div>
   <header class="top">
+    <button class="ibtn mob" id="menubtn" aria-label="القائمة"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     <a class="brand" href="#" data-cat="dash">
       <span class="mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" style="color:var(--acc)">
         <circle cx="14" cy="14" r="11" stroke-width="1.2" opacity=".6"/><circle cx="14" cy="14" r="6.5" stroke-width="1" opacity=".45"/>
@@ -37,6 +38,7 @@
       <input id="q" type="search" placeholder="ابحث في الأخبار والدراسات والمصادر…" autocomplete="off" aria-label="بحث"><button type="button" class="qscope" id="qscope" hidden title="اضغط للبحث في كل البرنامج"></button><kbd>/</kbd></label>
     <span class="sp"></span>
     <div class="clocks" id="clocks" aria-label="التوقيت في عواصم العالم"></div>
+    <button class="ibtn mob" id="searchbtn" aria-label="بحث"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
     <button class="ibtn primary" id="refresh"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8M20 3v5h-5"/></svg><span class="lbltxt">تحديث</span></button>
     <button class="ibtn" id="cmdbtn" title="لوحة الأوامر (Ctrl+K)" aria-label="لوحة الأوامر"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="mt lbltxt" style="font-size:11px">Ctrl K</span></button>
     <button class="ibtn" id="wallbtn" title="وضع الشاشة الكبيرة" aria-label="وضع الشاشة الكبيرة"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
@@ -58,6 +60,14 @@
   <div class="ticker" style="--tc:#047857" aria-label="الأخبار الاقتصادية"><span class="lbl">اقتصاد<em>04</em></span><div class="track"><div class="run" id="tk-economy"></div></div></div>
 </div>
 
+<div class="scrim" id="scrim"></div>
+<nav class="tabbar" id="tabbar" aria-label="التنقل السريع">
+  <button data-cat="dash"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3"/></svg><span>القيادة</span></button>
+  <button data-cat="qual"><svg class="i" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span>نوعية</span></button>
+  <button data-cat="all"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg><span>الأخبار</span></button>
+  <button data-cat="centers"><svg class="i" viewBox="0 0 24 24"><path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6"/></svg><span>المراكز</span></button>
+  <button id="morebtn"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>المزيد</span></button>
+</nav>
 <div class="updbar" id="updbar" hidden><span id="updtxt"></span><button class="ibtn primary" id="updgo">إعادة التشغيل الآن</button><button class="ibtn" id="updlater">لاحقاً</button></div>
 <div class="layout">
 <aside class="sidenav" aria-label="الأقسام">
