@@ -1,7 +1,7 @@
 /* مركز أبو زبيدة للتتبع والرصد — منطق الواجهة */
 const $=s=>document.querySelector(s);
 /* نسخة الهاتف: أقسام ملغاة */
-const PHONE_OFF=new Set(['tweets','keywords','writer','bot','cases','health','settings']);
+const PHONE_OFF=new Set(['tweets','keywords','writer','bot','cases','health','settings','map']);
 if(window.AndroidBridge)document.body.classList.add('android');
 function isAnd(){return document.body.classList.contains('android')}
 function phoneOff(k){return isAnd()&&PHONE_OFF.has(k)}

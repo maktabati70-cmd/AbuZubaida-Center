@@ -976,3 +976,4 @@ body.android .item h3,body.android .item p,body.android .item a{overflow-wrap:an
 [data-theme^=s-] .mskins button{flex:1;height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface);font:600 13px var(--fd);color:var(--text);display:flex;align-items:center;justify-content:center;gap:6px}
 [data-theme^=s-] .mskins button.on{border-color:var(--acc);background:var(--accbg);color:var(--acc2)}
 [data-theme^=s-] .phupd{display:flex;width:100%;margin-top:10px;height:42px;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid var(--border);background:var(--surface);font:600 14px var(--fd);color:var(--text)}
+body.android [data-cat="map"]{display:none!important}
