@@ -42,9 +42,9 @@ from collections import Counter
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
-from urllib.parse import quote, quote_plus, urlparse
+from urllib.parse import parse_qs, quote, quote_plus, unquote, urlparse
 
-VERSION = "2026.11.30.5"
+VERSION = "2026.11.30.6"
 
 
 def _no_console_window():
@@ -1353,6 +1353,14 @@ def make_item(e, cat, source, source_ar, lang, kind="article", gnews=False,
         title, pub = title.rsplit(" - ", 1)
         if source_from_title:
             source_ar = pub.strip()
+    if gnews:                               # موقع الناشر من خلاصة Google News (يفيد في إيجاد الرابط الأصلي)
+        try:
+            href = (e.get("source") or {}).get("href") or ""
+            dom = urlparse(href).netloc.lower().replace("www.", "")
+            if dom and "google." not in dom and (source_from_title or "." not in (source or "")):
+                source = dom
+        except Exception:
+            pass
     summary = "" if gnews else clean(e.get("summary") or e.get("description") or "")[:700]
     if summary and summary[:80] == title[:80]:
         summary = ""
@@ -1783,7 +1791,7 @@ def gnews_decode(url):
         except Exception:
             pass
         # الصيغة الحديثة: نطلب التوقيع من Google ثم نفك الرابط
-        r = requests.get(f"https://news.google.com/rss/articles/{gid}", headers=HEADERS, timeout=15)
+        r = requests.get(f"https://news.google.com/rss/articles/{gid}", headers=HEADERS, timeout=8)
         sg = re.search(r'data-n-a-sg="([^"]+)"', r.text)
         ts = re.search(r'data-n-a-ts="([^"]+)"', r.text)
         if not (sg and ts):
@@ -1791,7 +1799,7 @@ def gnews_decode(url):
         inner = ('["garturlreq",[["X","X",["X","X"],null,null,1,1,"US:en",null,1,null,null,null,null,null,0,1],'
                  '"X","X",1,[1,1,1],1,1,null,0,0,null,0],"%s",%s,"%s"]' % (gid, ts.group(1), sg.group(1)))
         body = "f.req=" + quote(json.dumps([[["Fbv4je", inner]]]))
-        r2 = requests.post(GN_BATCH, data=body, timeout=15,
+        r2 = requests.post(GN_BATCH, data=body, timeout=8,
                            headers={**HEADERS, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"})
         try:
             data = json.loads(r2.text.split("\n\n")[1])[:-2]
@@ -1805,12 +1813,81 @@ def gnews_decode(url):
         return None
 
 
-def resolve_item(row):
-    """يعيد الرابط الحقيقي للعنصر ويحدّثه في قاعدة البيانات."""
+SEARCH_TRIED = {}
+
+
+def _title_overlap(a, b):
+    ta = set(w for w in re.findall(r"\w{3,}", (a or "").lower()))
+    tb = set(w for w in re.findall(r"\w{3,}", (b or "").lower()))
+    return len(ta & tb) / max(1, min(len(ta), 8))
+
+
+def search_resolve(row):
+    """إن فشل فك رابط Google: نبحث عن عنوان الخبر في Bing ثم DuckDuckGo ونأخذ النتيجة من موقع الناشر نفسه."""
+    keys = row.keys() if hasattr(row, "keys") else []
+    title = (row["title"] if "title" in keys else "") or ""
+    site = (row["source"] if "source" in keys else "") or ""
+    site = site.lower().replace("www.", "") if re.fullmatch(r"[a-z0-9.\-]+\.[a-z]{2,}(/.*)?", site.lower()) else ""
+    site = site.split("/")[0]
+    if len(title) < 12:
+        return None
+    query = title + (f" site:{site}" if site else "")
+
+    def good(url, ttl):
+        try:
+            dom = urlparse(url).netloc.lower().replace("www.", "")
+        except Exception:
+            return False
+        if not dom or any(b in dom for b in ("google.", "bing.", "duckduckgo.", "msn.com", "yahoo.")):
+            return False
+        if site and not (dom == site or dom.endswith("." + site) or site.endswith("." + dom)):
+            return False
+        return _title_overlap(title, ttl) >= (0.4 if site else 0.6) or not ttl
+
+    try:                                              # 1) Bing (نتائج بصيغة RSS)
+        r = requests.get("https://www.bing.com/search", params={"q": query, "format": "rss", "setlang": "en"},
+                         headers=HEADERS, timeout=12)
+        if r.status_code == 200:
+            for it in re.findall(r"<item>(.*?)</item>", r.text, re.S)[:8]:
+                lk = re.search(r"<link>(.*?)</link>", it, re.S)
+                tt = re.search(r"<title>(.*?)</title>", it, re.S)
+                lk = html.unescape(lk.group(1).strip()) if lk else ""
+                if lk and good(lk, html.unescape(tt.group(1)) if tt else ""):
+                    return lk
+    except Exception as e:
+        log.info("bing resolve: %s", str(e)[:100])
+    try:                                              # 2) DuckDuckGo (الواجهة البسيطة)
+        r = requests.post("https://html.duckduckgo.com/html/", data={"q": query}, headers=HEADERS, timeout=12)
+        if r.status_code == 200:
+            for m in re.finditer(r'class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', r.text, re.S):
+                href, ttl = html.unescape(m.group(1)), TAG_RE.sub("", html.unescape(m.group(2)))
+                if "uddg=" in href:
+                    href = unquote(parse_qs(urlparse(href).query).get("uddg", [""])[0])
+                if href.startswith("//"):
+                    href = "https:" + href
+                if good(href, ttl):
+                    return href
+    except Exception as e:
+        log.info("ddg resolve: %s", str(e)[:100])
+    return None
+
+
+def search_page(row):
+    """آخر حل: صفحة بحث فيها الخبر، بدل رابط Google الذي لا يفتح في متصفح الهاتف."""
+    site = (row["source"] or "") if "source" in row.keys() else ""
+    q_ = (row["title"] if "title" in row.keys() else "") + (f" site:{site}" if "." in site and " " not in site else "")
+    return "https://duckduckgo.com/?q=" + quote(q_)
+
+
+def resolve_item(row, deep=False):
+    """يعيد الرابط الحقيقي للعنصر ويحدّثه في قاعدة البيانات. deep: يجرّب البحث إن فشل فك رابط Google."""
     link = row["link"]
     if not is_gnews(link):
         return link
     real = gnews_decode(link)
+    if not real and deep and now() - SEARCH_TRIED.get(row["id"], 0) > 1800:
+        SEARCH_TRIED[row["id"]] = now()
+        real = search_resolve(row)
     if not real:
         RESOLVE_TRIES[row["id"]] = RESOLVE_TRIES.get(row["id"], 0) + 1
         return link
@@ -4679,18 +4756,21 @@ def fetch_via_wayback(url):
 @app.get("/go/<iid>")
 def go(iid):
     """يفتح المقال في موقعه الأصلي مباشرة، دون المرور بـ Google."""
-    row = q("SELECT id, link FROM items WHERE id=?", (iid,), one=True)
+    row = q("SELECT id, link, title, source FROM items WHERE id=?", (iid,), one=True)
     if not row:
         return Response("العنصر غير موجود", status=404)
-    return redirect(resolve_item(row), code=302)
+    link = resolve_item(row, deep=True)
+    if is_gnews(link):                    # تعذّر الوصول للرابط الأصلي: صفحة بحث عن الخبر بدل خطأ Google
+        link = search_page(row)
+    return redirect(link, code=302)
 
 
 @app.get("/api/resolve/<iid>")
 def api_resolve(iid):
-    row = q("SELECT id, link FROM items WHERE id=?", (iid,), one=True)
+    row = q("SELECT id, link, title, source FROM items WHERE id=?", (iid,), one=True)
     if not row:
         return jsonify(ok=False), 404
-    return jsonify(ok=True, link=resolve_item(row))
+    return jsonify(ok=True, link=resolve_item(row, deep=True))
 
 
 def reset_providers():
@@ -4703,7 +4783,7 @@ def reset_providers():
 def get_article(row, force=False):
     """يجلب نص المقال (أصلي + مترجم). force: يعيد محاولة ترجمة ما لم يُترجم."""
     iid = row["id"]
-    link = resolve_item(row)
+    link = resolve_item(row, deep=True)
     ck = hashlib.sha1(("full3:" + link).encode("utf-8")).hexdigest()
     if not force:
         cached = q("SELECT ar FROM tcache WHERE h=?", (ck,), one=True)
