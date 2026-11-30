@@ -44,7 +44,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import quote, quote_plus, urlparse
 
-VERSION = "2026.11.30"
+VERSION = "2026.11.30.2"
 
 
 def _no_console_window():
@@ -1949,7 +1949,9 @@ def index():
         data = _ui_file("index.html")
     if data is None:
         return Response(UI_MISSING, mimetype="text/html; charset=utf-8")
-    return Response(data.decode("utf-8").replace("{{V}}", VERSION), mimetype="text/html; charset=utf-8",
+    # رقم الإصدار في روابط الملفات يتبع محتواها، فيُحمَّل كل تعديل فوراً ولا يبقى المتصفح على نسخة قديمة
+    tag = hashlib.sha1((_ui_file("app.js") or b"") + (_ui_file("style.css") or b"")).hexdigest()[:10]
+    return Response(data.decode("utf-8").replace("{{V}}", tag), mimetype="text/html; charset=utf-8",
                     headers={"Cache-Control": "no-cache"})
 
 
