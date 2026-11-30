@@ -1,5 +1,10 @@
 /* مركز أبو زبيدة للتتبع والرصد — منطق الواجهة */
 const $=s=>document.querySelector(s);
+/* نسخة الهاتف: أقسام ملغاة */
+const PHONE_OFF=new Set(['tweets','keywords','writer','bot','cases']);
+if(window.AndroidBridge)document.body.classList.add('android');
+function isAnd(){return document.body.classList.contains('android')}
+function phoneOff(k){return isAnd()&&PHONE_OFF.has(k)}
 const CAT={};let META=null;let CENTERS=[];let CENTER_SET=new Set();
 const ITEMS=new Map();
 const S={cat:'dash',hours:0,source:'',tag:'',q:'',page:1,per:30,total:0,ids:new Set(),compact:false,openId:null,center:''};
@@ -81,6 +86,7 @@ function ago(ts){const d=Math.max(0,Date.now()/1000-ts);if(d<60)return'الآن'
 function hm(ts){return new Date(ts*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}
 function dm(ts){const d=new Date(ts*1000);return d.toLocaleDateString('ar',{day:'numeric',month:'short'})}
 function fmt(ts){return ts?new Date(ts*1000).toLocaleString('ar',{dateStyle:'medium',timeStyle:'short'}):'—'}
+let NAVAC=new AbortController(),LOADTOK=0;
 async function api(u,o){const r=await fetch(u,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2300)}
 function lsGet(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}}
@@ -160,13 +166,14 @@ async function loadMeta(){
  renderNav();renderTags();renderStatus();renderPanels();renderSources();
  $('#live').innerHTML=`<i></i>مباشر <b>${META.hour}</b> خبراً في آخر ساعة`;
  document.body.classList.toggle('android',!!(META.android||window.AndroidBridge));
+ if(isAnd()){DESC.dash='نظرة واحدة على كل الأقسام: آخر ما رصده المركز في كل قسم، ومؤشر التوتر الأمني.';if(S.cat==='dash')$('#desc').textContent=DESC.dash}
  updBanner();
  $('#sbSources').textContent=`SOURCES ${META.health.ok}/${META.health.ok+META.health.fail}`;
  $('#sbTr').textContent=`TRANSLATION QUEUE ${META.pending}`;
  if(S.cat==='dash')renderKpis();
 }
 async function loadCenters(){const d=await api('/api/centers');CENTERS=d.items;CENTER_SET=new Set(CENTERS.map(c=>c.name))}
-function navi(key,name,color,count,ratio){return `<button class="navi${S.cat===key||(key==='centers'&&S.cat==='center')?' on':''}" data-cat="${key}" style="--c:${color}">${ico(CICON[key])}<span class="nm">${esc(name)}</span>${count!==''&&count!=null?`<span class="ct" title="خلال آخر 24 ساعة">${esc(count)}</span>`:''}${ratio!=null?`<span class="bar"><i style="width:${Math.max(3,Math.round(ratio*100))}%"></i></span>`:''}</button>`}
+function navi(key,name,color,count,ratio){if(phoneOff(key))return'';return `<button class="navi${S.cat===key||(key==='centers'&&S.cat==='center')?' on':''}" data-cat="${key}" style="--c:${color}">${ico(CICON[key])}<span class="nm">${esc(name)}</span>${count!==''&&count!=null?`<span class="ct" title="خلال آخر 24 ساعة">${esc(count)}</span>`:''}${ratio!=null?`<span class="bar"><i style="width:${Math.max(3,Math.round(ratio*100))}%"></i></span>`:''}</button>`}
 function renderNav(){
  const sum=META.categories.reduce((a,c)=>a+c.day,0);
  const max=Math.max(1,...META.categories.map(c=>c.day));
@@ -206,8 +213,8 @@ function renderPanels(){
 function closeDrawer(){document.body.classList.remove('drawer')}
 function syncTabbar(){const c=S.cat==='center'||S.cat==='research'?'centers':S.cat;
  document.querySelectorAll('#tabbar [data-cat]').forEach(b=>b.classList.toggle('on',b.dataset.cat===c));
- $('#morebtn').classList.toggle('on',!['dash','qual','all','centers'].includes(c))}
-$('#menubtn').onclick=$('#morebtn').onclick=()=>document.body.classList.toggle('drawer');
+ $('#morebtn')?.classList.toggle('on',!['dash','qual','all','centers'].includes(c))}
+$('#menubtn').onclick=()=>document.body.classList.toggle('drawer');
 $('#scrim').onclick=closeDrawer;
 $('#searchbtn').onclick=()=>{const c=$('.chrome');c.classList.toggle('searchopen');if(c.classList.contains('searchopen'))setTimeout(()=>$('#q').focus(),30)};
 /* زر الرجوع في تطبيق الهاتف: يُرجع true إن عالجه */
@@ -222,7 +229,8 @@ window.__androidBack=function(){
  if(S.cat!=='dash'){setView('dash');return true}
  return false};
 function setView(cat){
- closeDrawer();
+ closeDrawer();if(phoneOff(cat))cat='dash';
+ NAVAC.abort();NAVAC=new AbortController();
  if(!QSETTING){QALL=false;if(S.q||$('#q').value){S.q='';$('#q').value='';Object.values(QLOCAL).forEach(sel=>{const el=$(sel);if(el&&el.value){el.value='';el.dispatchEvent(new Event('input'))}})}}
  S.cat=cat;S.source='';S.tag='';S.page=1;if(cat!=='center')S.center='';if(cat!=='country')S.country='';
  $('#title').textContent=EXTRA[cat]||CAT[cat]?.name||'';
@@ -274,10 +282,12 @@ function renderActiveTag(){$('#activetag').innerHTML=S.tag&&!['center','country'
 let DEDUPE=lsGet('rased_dedupe','1')==='1';
 function params(page,per){const c=S.cat==='center',k=S.cat==='country',ql=S.cat==='qual';return new URLSearchParams({dedupe:DEDUPE&&!c?'1':'',cat:(c||k||ql)?'all':S.cat,hours:S.hours,source:c?S.center:S.source,tag:S.tag,q:S.q,country:k?S.country:'',qual:ql?'1':'',event:ql?(S.event||''):'',page,per})}
 async function load(reset){
+ const tok=++LOADTOK;
  const feed=$('#feed');feed.className='feed list'+(S.compact?' compact':'');
  if(reset){S.page=1;feed.innerHTML='<div class="loading spinner">جارٍ التحميل…</div>'}
  try{
-  const d=await api('/api/items?'+params(S.page,S.per));
+  const d=await api('/api/items?'+params(S.page,S.per),{signal:NAVAC.signal});
+  if(tok!==LOADTOK)return;          // انتقل المستخدم لصفحة أخرى قبل وصول النتيجة
   S.total=d.total;d.items.forEach(i=>ITEMS.set(i.id,i));
   const shown=S.hideSeen?d.items.filter(i=>!seen(i.id)):d.items;
   const h=shown.map((it,k)=>card(it,reset&&k===0&&!S.compact)).join('');
@@ -285,7 +295,7 @@ async function load(reset){
   else{feed.insertAdjacentHTML('beforeend',h);d.items.forEach(i=>S.ids.add(i.id))}
   $('#more').hidden=S.page*S.per>=S.total;
   $('#count').textContent=S.total+' عنصر';
- }catch(e){feed.innerHTML='<div class="empty"><b>تعذّر الاتصال بالخادم</b>تأكد أن البرنامج ما زال يعمل ثم حدّث الصفحة.</div>'}}
+ }catch(e){if(tok!==LOADTOK||e.name==='AbortError')return;feed.innerHTML='<div class="empty"><b>تعذّر الاتصال بالخادم</b>تأكد أن البرنامج ما زال يعمل ثم حدّث الصفحة.</div>'}}
 function renderSaved(){
  const feed=$('#feed');feed.className='feed list'+(S.compact?' compact':'');
  let l=savedList();
@@ -340,7 +350,7 @@ async function loadDash(){
    return `<section class="box board" style="--c:${b.color}"><div class="boxh" style="--c:${b.color}">${ico(CICON[b.key])}${esc(b.name)}<span class="sp"></span><button class="lnk" data-cat="${b.key}">عرض الكل</button></div>
    ${b.items.length?`<ol>${b.items.map(i=>`<li><button class="bt${seen(i.id)?' seen':''}" data-open="${i.id}"><time>${Date.now()/1000-i.published<86400?hm(i.published):dm(i.published)}</time><span><span class="t${i.translated===1?'':' pend'}">${esc(T(i))}</span><span class="s">${esc(i.source_ar)}</span></span></button></li>`).join('')}</ol>`:'<div class="empty-s">لا مواد بعد.</div>'}</section>`}).join('');
  }catch(e){$('#boards').innerHTML='<div class="empty"><b>تعذّر الاتصال بالخادم</b>تأكد أن البرنامج ما زال يعمل.</div>'}
- loadTweets();loadCty().then(renderDashCty).catch(()=>{});loadQualBox()}
+ if(!isAnd())loadTweets();loadCty().then(renderDashCty).catch(()=>{});loadQualBox()}
 
 /* الأخبار النوعية */
 let QSTATS=null;const EVC={};let QF='';
@@ -605,7 +615,7 @@ function cmdOpen(){$('#cmdk').hidden=false;$('#cmdin').value='';cmdFill('');setT
 function cmdClose(){$('#cmdk').hidden=true}
 function nrm(t){return (t||'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').toLowerCase()}
 function cmdFill(qq){const n=nrm(qq.trim());const out=[];
- const views=Object.keys(CICON).filter(k=>EXTRA[k]||CAT[k]).map(k=>({ic:CICON[k],t:EXTRA[k]||CAT[k].name,k:'قسم',run:()=>setView(k)}));
+ const views=Object.keys(CICON).filter(k=>(EXTRA[k]||CAT[k])&&!phoneOff(k)).map(k=>({ic:CICON[k],t:EXTRA[k]||CAT[k].name,k:'قسم',run:()=>setView(k)}));
  const ctys=CTY.map(c=>({ic:'flag',t:c.name,k:'دولة',run:()=>openCountry(c.name)}));
  const ctrs=CENTERS.map(c=>({ic:'centers',t:c.name,k:'مركز',run:()=>openCenter(c.name)}));
  const pool=n?[...views,...ctys,...ctrs].filter(o=>nrm(o.t).includes(n)):views;

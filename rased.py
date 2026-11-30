@@ -44,7 +44,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import quote, quote_plus, urlparse
 
-VERSION = "2026.11.29"
+VERSION = "2026.11.30"
 
 
 def _no_console_window():
@@ -612,10 +612,105 @@ def load_sources():
         data["version"] = SOURCES_VERSION
         with open(SOURCES_PATH, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
-    return data
+    return phone_filter(data) if IS_ANDROID else data
 
 
 SOURCES_LOCK = threading.Lock()
+
+# ───────────────────────── نسخة الهاتف: مصادر مختارة فقط ─────────────────────────
+# أشهر المصادر وأهمها في كل قسم. ما عداها لا يُجلب على الهاتف حتى يبقى التطبيق خفيفاً.
+PHONE_KEEP = {
+    # عالمية
+    "بي بي سي - العالم", "الجزيرة الإنجليزية", "الغارديان", "نيويورك تايمز", "دويتشه فيله", "فرانس 24",
+    "رويترز", "أسوشيتد برس", "ميدل إيست آي",
+    # عربية
+    "الجزيرة نت", "بي بي سي عربي", "فرانس 24 عربي", "دويتشه فيله عربي", "العربية", "سكاي نيوز عربية",
+    "الشرق الأوسط", "إندبندنت عربية", "العربي الجديد", "عنب بلدي",
+    # مراكز أجنبية
+    "معهد بروكينغز", "مركز الدراسات الاستراتيجية والدولية CSIS", "مؤسسة راند", "مؤسسة كارنيغي", "تشاتام هاوس",
+    "مجلس العلاقات الخارجية CFR", "المجلس الأطلسي", "مجموعة الأزمات الدولية", "معهد واشنطن", "فورين بوليسي",
+    "فورين أفيرز", "معهد الشرق الأوسط MEI", "المجلس الأوروبي للعلاقات الخارجية",
+    "المعهد الدولي للدراسات الاستراتيجية IISS", "مركز ويلسون",
+    # مراكز عربية
+    "مركز الجزيرة للدراسات", "مركز مالكوم كير–كارنيغي", "المركز العربي للأبحاث ودراسة السياسات",
+    "مركز حرمون للدراسات المعاصرة", "مركز جسور للدراسات", "مركز عمران للدراسات الاستراتيجية",
+    "مركز الإمارات للسياسات", "مركز الأهرام للدراسات السياسية", "مركز المستقبل للأبحاث",
+    "المعهد الدولي للدراسات الإيرانية رصانة",
+    # الإرهاب والتطرف
+    "مركز مكافحة الإرهاب - ويست بوينت", "المركز الدولي لمكافحة الإرهاب ICCT", "لونغ وور جورنال",
+    "الشبكة العالمية للتطرف والتكنولوجيا GNET", "مؤسسة جيمستاون", "مشروع مكافحة التطرف CEP",
+    "معهد الحوار الاستراتيجي ISD", "مرصد الأزهر لمكافحة التطرف", "مركز صوفان (أمريكا)",
+    "المركز الدولي لدراسة التطرف ICSR (بريطانيا)", "جهادولوجي: أرشيف إصدارات الجماعات (هارون زيلين)",
+    "ميليتانت واير: رصد الجماعات المسلحة", "كريتيكال ثريتس: مشروع التهديدات الحرجة",
+    "مجموعة سايت للاستخبارات SITE", "مركز المسبار للدراسات والبحوث", "حفريات: الجماعات والتيارات الإسلامية",
+    "رصد: أخبار الجماعات الجهادية", "رصد: Jihadist groups news", "رصد: عمليات مكافحة الإرهاب",
+    # الحروب والدفاع
+    "معهد دراسة الحرب ISW", "وور أون ذا روكس", "ديفنس ون", "بريكينغ ديفنس", "ذا وور زون", "ديفنس نيوز",
+    "بيلينغكات", "أكليد لبيانات النزاعات", "كييف إندبندنت", "المعهد الملكي للخدمات المتحدة RUSI (بريطانيا)",
+    "معهد ستوكهولم لأبحاث السلام SIPRI",
+    # اقتصاد
+    "بي بي سي - اقتصاد", "سي إن بي سي", "الإيكونوميست - مال واقتصاد", "فايننشال تايمز", "بلومبرغ",
+    "أويل برايس", "اقتصاد الشرق مع بلومبرغ", "سي إن بي سي عربية", "أرقام",
+    # أمن واستخبارات
+    "جاست سكيوريتي", "ذا سايفر بريف", "سباي توك", "إنتليجنس أونلاين", "ذا ريكورد (استخبارات التهديدات)",
+    "رصد: أخبار الاستخبارات والتجسس", "رصد: الاستخبارات بالعربية",
+    # بيانات رسمية
+    "وزارة الدفاع الأمريكية: بيانات", "القيادة المركزية الأمريكية CENTCOM", "وزارة الخارجية الأمريكية: بيانات صحفية",
+    "وزارة العدل الأمريكية: قضايا الأمن القومي", "وزارة الخزانة الأمريكية: العقوبات",
+    "أخبار الأمم المتحدة: الشرق الأوسط", "مجلس الأمن الدولي: بيانات صحفية", "حلف الناتو: أخبار",
+    "أخبار الأمم المتحدة بالعربية",
+}
+PHONE_DEAD_AFTER = 3          # يُحذف المصدر من الهاتف بعد 3 دورات فاشلة متتالية
+
+
+def phone_removed():
+    try:
+        return set(json.loads(kv_get("phone_removed", "[]")))
+    except Exception:
+        return set()
+
+
+def phone_filter(data):
+    """على الهاتف: يُبقي المصادر المختارة غير المعطلة، ويلغي قنوات تيليغرام."""
+    gone = phone_removed()
+    data["feeds"] = [f for f in data.get("feeds", []) if f["name_ar"] in PHONE_KEEP and f["name_ar"] not in gone]
+    data["telegram_channels"] = []
+    return data
+
+
+def phone_cleanup():
+    """حذف ما جُمع سابقاً من مصادر لم تعد على الهاتف، ومنشورات تيليغرام، والكلمات المفتاحية."""
+    if kv_get("phone_clean") == "3":
+        return
+    keep = PHONE_KEEP - phone_removed()
+    ph = ",".join("?" * len(keep))
+    x(f"DELETE FROM items WHERE cat NOT IN ('tweets','keywords') AND source_ar NOT IN ({ph})", list(keep))
+    x("DELETE FROM items WHERE cat IN ('tweets','keywords') OR kind='tweet'")
+    x(f"DELETE FROM source_status WHERE name NOT IN ({ph})", list(keep))
+    kv_set("phone_clean", "3")
+
+
+def phone_prune(feeds):
+    """بعد كل دورة: المصدر الذي فشل 3 مرات متتالية يُحذف من الهاتف نهائياً مع أخباره."""
+    names = [f["name_ar"] for f in feeds]
+    rows = {r["name"]: r for r in q("SELECT name, ok, last_try FROM source_status")}
+    tried = [rows[n] for n in names if n in rows and now() - rows[n]["last_try"] < 1800]
+    if not tried or sum(r["ok"] for r in tried) < len(tried) * 0.3:
+        return                         # الإنترنت مقطوع أو ضعيف: لا نحكم على المصادر الآن
+    gone = phone_removed()
+    for r in tried:
+        key = "phfail:" + r["name"]
+        if r["ok"]:
+            kv_set(key, 0)
+            continue
+        n = int(kv_get(key, 0) or 0) + 1
+        kv_set(key, n)
+        if n >= PHONE_DEAD_AFTER:
+            gone.add(r["name"])
+            x("DELETE FROM items WHERE source_ar=?", (r["name"],))
+            x("DELETE FROM source_status WHERE name=?", (r["name"],))
+            log.info("حُذف مصدر متعطل من نسخة الهاتف: %s", r["name"])
+    kv_set("phone_removed", json.dumps(sorted(gone), ensure_ascii=False))
 
 
 def save_sources(data):
@@ -1621,13 +1716,14 @@ def fetch_cycle():
         kv_set("last_backfill", 0)
         kv_set("backfill_3m", 1)
     do_backfill = now() - int(kv_get("last_backfill", 0)) > 86400
-    with ThreadPoolExecutor(max_workers=12) as ex:
+    with ThreadPoolExecutor(max_workers=4 if IS_ANDROID else 12) as ex:
         futures = [ex.submit(safe(fetch_source), s) for s in src["feeds"]]
         if X_BEARER:
             futures.append(ex.submit(safe(fetch_tweets_api), src["x_accounts"]))
         else:
             x("DELETE FROM source_status WHERE name='X (تويتر)'")
-        futures += [ex.submit(safe(fetch_keyword), w) for w in get_keywords()]
+        if not IS_ANDROID:
+            futures += [ex.submit(safe(fetch_keyword), w) for w in get_keywords()]
         for f in futures:
             f.result()
         if do_backfill:                 # الأرشفة بخيطين فقط حتى لا تُحظر أخبار Google
@@ -1635,6 +1731,8 @@ def fetch_cycle():
             with ThreadPoolExecutor(max_workers=2) as ex2:
                 list(ex2.map(safe(backfill_source), [s for s in src["feeds"] if s["cat"] in LONG_CATS]))
             kv_set("last_backfill", now())
+    if IS_ANDROID:
+        safe(phone_prune)(src["feeds"])
     ph = ",".join("?" * len(LONG_CATS))
     x(f"DELETE FROM items WHERE published < ? AND cat NOT IN ({ph}) AND kind != 'tweet'",
       [now() - RETENTION_DAYS * 86400, *LONG_CATS])
@@ -1887,6 +1985,8 @@ def api_meta():
         "FROM items GROUP BY cat", (day,))}
     cats = []
     for k, n, c in CATEGORIES:
+        if IS_ANDROID and k in ("tweets", "keywords"):
+            continue
         total, d = counts.get(k, (0, 0))
         cats.append({"key": k, "name": n, "color": c, "total": total, "day": d})
     tag_counter = Counter()
@@ -3305,6 +3405,21 @@ def locate(r):
 
 # ───────────────────────── شعارات المراكز والمصادر ─────────────────────────
 _ICON_LOCK = threading.Lock()
+_ICON_PENDING = set()
+_ICON_POOL = ThreadPoolExecutor(max_workers=3)
+
+
+def _icon_job(key):
+    try:
+        data, ct = _fetch_icon(key)
+    except Exception:
+        data, ct = None, None
+    try:
+        x("INSERT OR REPLACE INTO icons(key, ctype, data, fetched, ok) VALUES(?,?,?,?,?)",
+          (key, ct or "", data, now(), 1 if data else 0))
+    finally:
+        with _ICON_LOCK:
+            _ICON_PENDING.discard(key)
 
 
 def _img_get(url):
@@ -3346,15 +3461,16 @@ def site_icon(key):
     if not re.fullmatch(r"(tg/|bs/)?[a-z0-9_.\-]{2,120}", key):
         return Response(status=404)
     row = q("SELECT * FROM icons WHERE key=?", (key,), one=True)
-    if not row or (not row["ok"] and now() - row["fetched"] > 3 * 86400) or (row["ok"] and now() - row["fetched"] > 30 * 86400):
+    stale = not row or (not row["ok"] and now() - row["fetched"] > 3 * 86400) or (row["ok"] and now() - row["fetched"] > 30 * 86400)
+    if stale:
+        # الجلب في الخلفية: لا ننتظر الشعار حتى لا تتجمد الصفحات خلف طلبات الشعارات
         with _ICON_LOCK:
-            try:
-                data, ct = _fetch_icon(key)
-            except Exception:
-                data, ct = None, None
-            x("INSERT OR REPLACE INTO icons(key, ctype, data, fetched, ok) VALUES(?,?,?,?,?)",
-              (key, ct or "", data, now(), 1 if data else 0))
-        row = q("SELECT * FROM icons WHERE key=?", (key,), one=True)
+            queued = key in _ICON_PENDING
+            _ICON_PENDING.add(key)
+        if not queued:
+            _ICON_POOL.submit(_icon_job, key)
+        if not row:
+            return Response(status=404, headers={"Cache-Control": "no-store"})
     if not row or not row["ok"]:
         return Response(status=404, headers={"Cache-Control": "max-age=3600"})
     return Response(row["data"], mimetype=row["ctype"] or "image/png", headers={"Cache-Control": "max-age=604800"})
@@ -4731,13 +4847,17 @@ def start_services():
     cleanup_removed()
     repair_translations()
     load_sources()
+    if IS_ANDROID:
+        safe(phone_cleanup)()
     threading.Thread(target=fetch_loop, daemon=True).start()
-    threading.Thread(target=telegram_loop, daemon=True).start()
+    if not IS_ANDROID:                 # الهاتف: بلا منشورات تيليغرام ولا بوت
+        threading.Thread(target=telegram_loop, daemon=True).start()
     threading.Thread(target=translator_loop, daemon=True).start()
     threading.Thread(target=resolver_loop, daemon=True).start()
     threading.Thread(target=safe(countries_backfill), daemon=True).start()
     threading.Thread(target=books_loop, daemon=True).start()
-    threading.Thread(target=bot_loop, daemon=True).start()
+    if not IS_ANDROID:
+        threading.Thread(target=bot_loop, daemon=True).start()
     threading.Thread(target=analysis_loop, daemon=True).start()
     threading.Thread(target=sanctions_loop, daemon=True).start()
     threading.Thread(target=archiver_loop, daemon=True).start()
