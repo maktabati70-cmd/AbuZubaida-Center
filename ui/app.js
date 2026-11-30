@@ -1,7 +1,7 @@
 /* مركز أبو زبيدة للتتبع والرصد — منطق الواجهة */
 const $=s=>document.querySelector(s);
 /* نسخة الهاتف: أقسام ملغاة */
-const PHONE_OFF=new Set(['tweets','keywords','writer','bot','cases','health']);
+const PHONE_OFF=new Set(['tweets','keywords','writer','bot','cases','health','settings']);
 if(window.AndroidBridge)document.body.classList.add('android');
 function isAnd(){return document.body.classList.contains('android')}
 function phoneOff(k){return isAnd()&&PHONE_OFF.has(k)}
@@ -166,7 +166,7 @@ async function loadMeta(){
  renderNav();renderTags();renderStatus();renderPanels();renderSources();
  $('#live').innerHTML=`<i></i>مباشر <b>${META.hour}</b> خبراً في آخر ساعة`;
  document.body.classList.toggle('android',!!(META.android||window.AndroidBridge));
- if(isAnd()){applySkin('simple');DESC.dash='نظرة واحدة على كل الأقسام: آخر ما رصده المركز في كل قسم، ومؤشر التوتر الأمني.';if(S.cat==='dash')$('#desc').textContent=DESC.dash}
+ if(isAnd()){applySkin('');DESC.dash='نظرة واحدة على كل الأقسام: آخر ما رصده المركز في كل قسم، ومؤشر التوتر الأمني.';if(S.cat==='dash')$('#desc').textContent=DESC.dash}
  updBanner();
  $('#sbSources').textContent=`SOURCES ${META.health.ok}/${META.health.ok+META.health.fail}`;
  $('#sbTr').textContent=`TRANSLATION QUEUE ${META.pending}`;
@@ -182,6 +182,7 @@ function renderNav(){
  META.categories.forEach(c=>h+=navi(c.key,c.name,c.color,c.day,c.key==='tweets'||c.key==='keywords'?null:c.day/max));
  h+='<div class="navgrp">TOOLS / الأدوات</div>'+navi('centers','دليل المراكز','var(--acc)',CENTERS.length||'')+navi('countries','الدول','var(--acc)',CTY.length||'')+navi('books','مكتبة الكتب','var(--gold)',BOOKS_N||'')+navi('writer','كاتب المقالات','var(--acc)','')+navi('bot','بوت تيليغرام','#38BDF8',BOTON?'يعمل':'')+navi('sanctions','العقوبات والتصنيفات','#E11D48',META.sanc_new||'')+navi('cases','ملفات القضايا','var(--gold)','')+navi('archive','الأرشيف','var(--acc)','')+navi('saved','المحفوظات','var(--gold)',savedList().length||'')+navi('settings','الإعدادات','var(--muted)','')+navi('health','صحة المصادر والترجمة',META.health.fail||META.tr_stats.down?'var(--red)':'var(--green)',META.health.fail?META.health.fail+' متعطل':'');
  $('#nav').innerHTML=h;
+ if(isAnd()){$('#sidefoot').innerHTML=`<div class="mskins">${PHSKINS.map(([k,n,c])=>`<button data-skin="${k}" class="${document.documentElement.dataset.theme===k?'on':''}"><i style="background:${c};border:1px solid var(--border2)"></i>${n}</button>`).join('')}</div><button class="phupd" id="phupd"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8M20 3v5h-5"/></svg>تحديث</button>`;return}
  $('#sidefoot').innerHTML=`<div class="mskins">${[['neon','#1EA7FF'],['ops','#2DD4BF'],['gold','#C9A45C'],['light','#EEF1F5']].map(([k,c])=>`<button data-skin="${k}" class="${document.documentElement.dataset.theme===k?'on':''}" aria-label="نمط التصميم"><i style="background:${c}"></i></button>`).join('')}</div>SOURCES <b>${META.health.ok}/${META.health.ok+META.health.fail}</b><br>TRANSLATION QUEUE <b>${META.pending}</b><br>LAST CYCLE <b>${META.state.last_cycle?ago(META.state.last_cycle):'…'}</b>`}
 function renderTags(){const h=META.tags.length?META.tags.map(t=>`<button class="tag${S.tag===t.tag?' on':''}" data-tag="${esc(t.tag)}">${esc(t.tag)} <em>${t.count}</em></button>`).join(''):'<span class="count">تظهر بعد ترجمة العناصر.</span>';$('#tags').innerHTML=h;$('#dashTags').innerHTML=h}
 function renderSources(){
@@ -450,7 +451,7 @@ const TILES=[
  {url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',attr:'&copy; Esri',dark:'native',light:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'},
  {url:'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',attr:'&copy; OpenStreetMap France',dark:'invert'}];
 let TIDX=0,TERR=0,TOK=0;
-function isLight(){const th=document.documentElement.dataset.theme;return th==='light'||(th==='simple'&&!matchMedia('(prefers-color-scheme: dark)').matches)}
+function isLight(){const th=document.documentElement.dataset.theme;return th==='light'||th==='s-day'}
 function tileUrl(){const t=TILES[TIDX];const light=isLight();return (light&&t.light)?t.light:t.url}
 function tileFilter(){const t=TILES[TIDX];const light=isLight();
  $('#map').classList.toggle('mapdark',!light&&t.dark==='invert')}
@@ -1182,7 +1183,8 @@ let qt;$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>runSearch(e.target
 $('#qscope').onclick=()=>{QALL=true;updScope();if($('#q').value.trim())runSearch($('#q').value.trim());$('#q').focus()};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&document.activeElement?.id==='qslide'){openItem(document.activeElement.dataset.open);return}if(e.key==='/'&&!['INPUT','SELECT'].includes(document.activeElement.tagName)){e.preventDefault();$('#q').focus()}});
 $('#refresh').onclick=async()=>{const d=await api('/api/refresh',{method:'POST'});toast(d.running?'دورة جلب جارية بالفعل':'بدأ تحديث جميع المصادر');$('#refresh').classList.add('spin');setTimeout(poll,4000)};
-function applySkin(t){if(isAnd()){document.documentElement.dataset.theme='simple';return}if(!['neon','ops','gold','light'].includes(t))t='neon';document.documentElement.dataset.theme=t;document.querySelectorAll('[data-skin]').forEach(b=>b.classList.toggle('on',b.dataset.skin===t));lsSet('rased_skin',t)}
+const PHSKINS=[['s-day','نهاري','#FFFFFF'],['s-night','ليلي','#181E24'],['s-gold','ذهبي','#C9A45C']];
+function applySkin(t){if(isAnd()){if(!PHSKINS.some(x=>x[0]===t))t=lsGet('rased_phskin','s-day');if(!PHSKINS.some(x=>x[0]===t))t='s-day';document.documentElement.dataset.theme=t;lsSet('rased_phskin',t);document.querySelectorAll('[data-skin]').forEach(b=>b.classList.toggle('on',b.dataset.skin===t));if(typeof TILE!=='undefined'&&TILE){try{TILE.setUrl(tileUrl());tileFilter()}catch(e){}}return}if(!['neon','ops','gold','light'].includes(t))t='neon';document.documentElement.dataset.theme=t;document.querySelectorAll('[data-skin]').forEach(b=>b.classList.toggle('on',b.dataset.skin===t));lsSet('rased_skin',t)}
 function applyTk(on){$('#tickers').classList.toggle('off',!on);$('#tkTxt').textContent=on?'إخفاء الأشرطة':'إظهار الأشرطة';$('#tkToggle').setAttribute('aria-pressed',on);lsSet('rased_tk',on?'1':'0')}
 $('#tkToggle').onclick=()=>applyTk($('#tickers').classList.contains('off'));
 
@@ -1204,3 +1206,11 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||['localhost','12
  setInterval(()=>{if(S.cat==='tweets'){tgNext();if(TG_LAST&&Date.now()/1000>TG_LAST+TG_INT+15&&Date.now()-TG_LOADED>20000)loadTgBoard()}},1000);
  setInterval(()=>document.querySelectorAll('#feed time').forEach(t=>{const it=ITEMS.get(t.closest('[data-id]')?.dataset.id);if(it)t.textContent=ago(it.published)}),60000);
 })();
+
+/* زر تحديث التطبيق في نسخة الهاتف */
+document.addEventListener('click',async e=>{const b=e.target.closest('#phupd');if(!b)return;
+ b.disabled=true;toast('جارٍ التحديث…');
+ try{const d=await api('/api/update/check',{method:'POST'});
+  if(d.state&&d.state.ready){toast('جارٍ إعادة التشغيل…');setTimeout(()=>window.AndroidBridge?AndroidBridge.restart():location.reload(),500)}
+  else toast('التطبيق محدَّث')}catch(err){toast('تعذّر التحديث الآن')}
+ b.disabled=false});
