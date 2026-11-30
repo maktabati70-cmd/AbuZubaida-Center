@@ -846,6 +846,10 @@ dialog::backdrop{background:rgba(2,5,10,.7);backdrop-filter:blur(3px)}
   .seg::-webkit-scrollbar{display:none}
   .seg button{white-space:nowrap;flex:none;min-height:36px}
   .secgrid .rail{display:none}
+  .secgrid,.dashgrid{grid-template-columns:minmax(0,1fr)!important}
+  .secgrid>*,.dashgrid>*,.layout>*,main,.wrap,#feed,.filters{min-width:0;max-width:100%}
+  html,body{overflow-x:clip}
+  .filters>select{flex:1 1 auto;min-width:0}
   .item{padding:12px}
   .item h3{font-size:16px;line-height:1.65}
   .item .sum{font-size:14px}
@@ -866,6 +870,12 @@ dialog::backdrop{background:rgba(2,5,10,.7);backdrop-filter:blur(3px)}
   .wdoc{padding:16px 14px}
   .tbl{font-size:12.5px}
   .tbl th,.tbl td{padding:7px 8px}
+  .tbl td{white-space:normal;overflow-wrap:anywhere}
+  .tbl td.err,.tbl th:last-child{max-width:38vw}
+  .tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .box,.item,dialog,.tablewrap{border-radius:12px}
+  .wrap{padding-left:12px;padding-right:12px}
+  input,select,textarea{max-width:100%;min-width:0}
   #wallgo,.lanbox:has(#wallgo){display:none}
   .updbar{flex-wrap:wrap;font-size:12.5px;text-align:center}
   .alertbar .al{grid-template-columns:1fr;gap:8px}
