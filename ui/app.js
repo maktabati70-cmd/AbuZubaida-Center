@@ -1,7 +1,7 @@
 /* مركز أبو زبيدة للتتبع والرصد — منطق الواجهة */
 const $=s=>document.querySelector(s);
 /* نسخة الهاتف: أقسام ملغاة */
-const PHONE_OFF=new Set(['tweets','keywords','writer','bot','cases']);
+const PHONE_OFF=new Set(['tweets','keywords','writer','bot','cases','health']);
 if(window.AndroidBridge)document.body.classList.add('android');
 function isAnd(){return document.body.classList.contains('android')}
 function phoneOff(k){return isAnd()&&PHONE_OFF.has(k)}
@@ -166,7 +166,7 @@ async function loadMeta(){
  renderNav();renderTags();renderStatus();renderPanels();renderSources();
  $('#live').innerHTML=`<i></i>مباشر <b>${META.hour}</b> خبراً في آخر ساعة`;
  document.body.classList.toggle('android',!!(META.android||window.AndroidBridge));
- if(isAnd()){DESC.dash='نظرة واحدة على كل الأقسام: آخر ما رصده المركز في كل قسم، ومؤشر التوتر الأمني.';if(S.cat==='dash')$('#desc').textContent=DESC.dash}
+ if(isAnd()){applySkin('simple');DESC.dash='نظرة واحدة على كل الأقسام: آخر ما رصده المركز في كل قسم، ومؤشر التوتر الأمني.';if(S.cat==='dash')$('#desc').textContent=DESC.dash}
  updBanner();
  $('#sbSources').textContent=`SOURCES ${META.health.ok}/${META.health.ok+META.health.fail}`;
  $('#sbTr').textContent=`TRANSLATION QUEUE ${META.pending}`;
@@ -450,8 +450,9 @@ const TILES=[
  {url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',attr:'&copy; Esri',dark:'native',light:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'},
  {url:'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',attr:'&copy; OpenStreetMap France',dark:'invert'}];
 let TIDX=0,TERR=0,TOK=0;
-function tileUrl(){const t=TILES[TIDX];const light=document.documentElement.dataset.theme==='light';return (light&&t.light)?t.light:t.url}
-function tileFilter(){const t=TILES[TIDX];const light=document.documentElement.dataset.theme==='light';
+function isLight(){const th=document.documentElement.dataset.theme;return th==='light'||(th==='simple'&&!matchMedia('(prefers-color-scheme: dark)').matches)}
+function tileUrl(){const t=TILES[TIDX];const light=isLight();return (light&&t.light)?t.light:t.url}
+function tileFilter(){const t=TILES[TIDX];const light=isLight();
  $('#map').classList.toggle('mapdark',!light&&t.dark==='invert')}
 function nextTiles(){if(TIDX>=TILES.length-1)return;TIDX++;TERR=0;TOK=0;TILE.setUrl(tileUrl());TILE.options.attribution=TILES[TIDX].attr;tileFilter()}
 let TILE=null;
@@ -1181,7 +1182,7 @@ let qt;$('#q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>runSearch(e.target
 $('#qscope').onclick=()=>{QALL=true;updScope();if($('#q').value.trim())runSearch($('#q').value.trim());$('#q').focus()};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&document.activeElement?.id==='qslide'){openItem(document.activeElement.dataset.open);return}if(e.key==='/'&&!['INPUT','SELECT'].includes(document.activeElement.tagName)){e.preventDefault();$('#q').focus()}});
 $('#refresh').onclick=async()=>{const d=await api('/api/refresh',{method:'POST'});toast(d.running?'دورة جلب جارية بالفعل':'بدأ تحديث جميع المصادر');$('#refresh').classList.add('spin');setTimeout(poll,4000)};
-function applySkin(t){if(!['neon','ops','gold','light'].includes(t))t='neon';document.documentElement.dataset.theme=t;document.querySelectorAll('[data-skin]').forEach(b=>b.classList.toggle('on',b.dataset.skin===t));lsSet('rased_skin',t)}
+function applySkin(t){if(isAnd()){document.documentElement.dataset.theme='simple';return}if(!['neon','ops','gold','light'].includes(t))t='neon';document.documentElement.dataset.theme=t;document.querySelectorAll('[data-skin]').forEach(b=>b.classList.toggle('on',b.dataset.skin===t));lsSet('rased_skin',t)}
 function applyTk(on){$('#tickers').classList.toggle('off',!on);$('#tkTxt').textContent=on?'إخفاء الأشرطة':'إظهار الأشرطة';$('#tkToggle').setAttribute('aria-pressed',on);lsSet('rased_tk',on?'1':'0')}
 $('#tkToggle').onclick=()=>applyTk($('#tickers').classList.contains('off'));
 

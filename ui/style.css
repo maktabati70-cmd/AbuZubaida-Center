@@ -889,3 +889,76 @@ body.android .mark .rot,body.android .pulse,body.android .bell.hot svg,body.andr
 body.android .box,body.android .item,body.android .navi.on,body.android .ibtn{box-shadow:none!important}
 body.android .feed .item{content-visibility:auto;contain-intrinsic-size:auto 180px}
 body.android .sidenav{transition-duration:.16s;will-change:transform}
+
+/* نسخة الهاتف: الصفحة بعرض الشاشة تماماً ولا تتحرك يميناً ويساراً */
+body.android{max-width:100vw;overflow-x:hidden;overscroll-behavior-x:none;touch-action:pan-y}
+html:has(body.android){overflow-x:hidden;overscroll-behavior-x:none;max-width:100vw}
+body.android .layout,body.android main,body.android .wrap,body.android .chrome,body.android .tickers{max-width:100vw;overflow-x:hidden}
+body.android .seg,body.android .tablewrap,body.android .cfilters .seg,body.android .dlgacts,body.android .tbl{touch-action:pan-x pan-y}
+body.android img,body.android iframe,body.android video,body.android pre,body.android table{max-width:100%}
+body.android .item h3,body.android .item p,body.android .item a{overflow-wrap:anywhere}
+
+/* ═════════ تصميم الهاتف البسيط: ألوان مسطحة، خط النظام، بلا ظلال ولا حركة ═════════ */
+[data-theme=simple]{
+  --fd:system-ui,"Noto Sans Arabic","Noto Naskh Arabic",Roboto,sans-serif;--fm:ui-monospace,"Roboto Mono",monospace;
+  --bg:#F4F6F8;--bg2:#FFFFFF;--surface:#FFFFFF;--surface2:#F7F8FA;--hover:#EEF2F6;
+  --border:#E3E7EC;--border2:#D0D6DE;--line:#EEF1F4;
+  --text:#14181F;--muted:#5B6472;--faint:#8A93A0;
+  --acc:#1565C0;--acc2:#0D47A1;--acc-ink:#FFFFFF;--accbg:#E8F0FB;
+  --red:#D32F2F;--green:#2E7D32;--gold:#B26A00;--focus:#1565C0;--grid:transparent;--neon:none;
+  --r:10px;--r-lg:12px;color-scheme:light}
+@media (prefers-color-scheme:dark){[data-theme=simple]{
+  --bg:#101418;--bg2:#171C21;--surface:#1A2027;--surface2:#20272F;--hover:#252D36;
+  --border:#2A323B;--border2:#36404B;--line:#232A31;
+  --text:#E8ECF0;--muted:#A3ADB8;--faint:#76818D;
+  --acc:#64A8F0;--acc2:#90C2F6;--acc-ink:#0B1520;--accbg:#1C2A3A;
+  --red:#EF6B6B;--green:#5CC28A;--gold:#E0A84A;--focus:#64A8F0;color-scheme:dark}}
+[data-theme=simple] body{font-family:var(--fd);font-size:15.5px;line-height:1.8;background:var(--bg)}
+[data-theme=simple] body::before,[data-theme=simple] .chrome::after{display:none!important;content:none}
+[data-theme=simple] *,[data-theme=simple] *::before,[data-theme=simple] *::after{
+  box-shadow:none!important;text-shadow:none!important;filter:none!important;
+  backdrop-filter:none!important;animation:none!important;transition:none!important;background-image:none}
+[data-theme=simple] .sidenav{transition:transform .15s ease-out!important}
+[data-theme=simple] .spinner::before,[data-theme=simple] .loading::before{animation:rot 1s linear infinite!important}
+/* إزالة الزخارف */
+[data-theme=simple] .tickers,[data-theme=simple] .pagehead .code,[data-theme=simple] .brand small,
+[data-theme=simple] .dossier,[data-theme=simple] .boxh .sub,[data-theme=simple] .mskins,
+[data-theme=simple] .kpi .k,[data-theme=simple] .navgrp{display:none!important}
+[data-theme=simple] .brand .mark{background:var(--accbg);border:0}
+[data-theme=simple] .brand b{font-weight:700;color:var(--text)}
+/* الرأس */
+[data-theme=simple] .chrome{background:var(--bg2);border-bottom:1px solid var(--border)}
+[data-theme=simple] .ibtn{background:transparent;border:1px solid transparent;border-radius:10px}
+[data-theme=simple] .ibtn.primary{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+[data-theme=simple] .top .ibtn:not(.primary){color:var(--muted)}
+/* القائمة */
+[data-theme=simple] .sidenav{background:var(--bg2);border-left:1px solid var(--border)}
+[data-theme=simple] .navi{border-radius:10px;font-weight:500}
+[data-theme=simple] .navi.on{background:var(--accbg);color:var(--acc2)}
+[data-theme=simple] .navi.on::before{display:none}
+[data-theme=simple] .navi .ct{background:var(--surface2);border:0;color:var(--muted)}
+/* العناوين والبطاقات */
+[data-theme=simple] .pagehead{border-bottom:0;margin-bottom:8px}
+[data-theme=simple] .pagehead h1{font-size:22px;font-weight:700;letter-spacing:0;color:var(--text)}
+[data-theme=simple] .pagehead p{color:var(--muted)}
+[data-theme=simple] .box,[data-theme=simple] .item,[data-theme=simple] .ccard,[data-theme=simple] .ctycard,
+[data-theme=simple] .book,[data-theme=simple] .al,[data-theme=simple] .qualbox{
+  background:var(--surface);border:1px solid var(--border);border-radius:12px}
+[data-theme=simple] .item{padding:14px;margin-bottom:10px;border-inline-start:1px solid var(--border)}
+[data-theme=simple] .feed.list{gap:0}
+[data-theme=simple] .item h3{font-size:16.5px;font-weight:700;line-height:1.7;margin:4px 0}
+[data-theme=simple] .item h3 a,[data-theme=simple] .item .ttl{color:var(--text)}
+[data-theme=simple] .item .sum{color:var(--muted);font-size:14.5px}
+[data-theme=simple] .item time,[data-theme=simple] .item .meta{font-family:var(--fd)}
+[data-theme=simple] .badge,[data-theme=simple] .chip,[data-theme=simple] .tag,[data-theme=simple] .pill{border-radius:999px}
+[data-theme=simple] .boxh{border-bottom:1px solid var(--line);font-weight:700}
+[data-theme=simple] .qualbox{border-top:3px solid var(--red)}
+[data-theme=simple] .seg{background:var(--surface);border:1px solid var(--border);border-radius:10px}
+[data-theme=simple] .seg button{border:0;border-radius:8px;font-weight:500}
+[data-theme=simple] .seg button.on{background:var(--accbg);color:var(--acc2)}
+[data-theme=simple] input,[data-theme=simple] select,[data-theme=simple] textarea{
+  background:var(--surface);border:1px solid var(--border2);border-radius:10px}
+[data-theme=simple] .newpill{background:var(--acc);color:var(--acc-ink);border-radius:999px}
+[data-theme=simple] dialog{background:var(--surface)}
+[data-theme=simple] .mono,[data-theme=simple] .mt{font-family:var(--fd)}
+[data-theme=simple] .item .ref,[data-theme=simple] .kpi .mt{display:none!important}
