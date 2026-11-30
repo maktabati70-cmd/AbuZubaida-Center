@@ -44,7 +44,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import quote, quote_plus, urlparse
 
-VERSION = "2026.11.30.4"
+VERSION = "2026.11.30.5"
 
 
 def _no_console_window():
@@ -2022,6 +2022,61 @@ def api_meta():
     )
 
 
+# ───────────────────────── التركيز: أولوية لموضوع يختاره المستخدم ─────────────────────────
+FOCUS_HOURS = 48              # الأولوية لمواد آخر يومين، حتى لا تطغى المواد القديمة على أخبار اليوم
+
+
+def focus_cfg():
+    try:
+        terms = json.loads(kv_get("focus_terms", "[]"))
+    except Exception:
+        terms = []
+    return {"on": kv_get("focus_on") == "1" and bool(terms), "terms": terms}
+
+
+def focus_expr():
+    """شرط SQL يطابق المواد التي تخص موضوع التركيز، مع وسائطه. يعيد (None, []) إن كان التركيز مطفأً."""
+    cfg = focus_cfg()
+    if not cfg["on"]:
+        return None, []
+    parts, args = [], []
+    words = []
+    for t in cfg["terms"]:
+        words.append(t)
+        if re.fullmatch(r"[\u0600-\u06FF]{4,}ا", t):      # سوريا ← سوري (السورية، السوريين)
+            words.append(t[:-1] + "ي")
+    for t in words:
+        parts.append("(title_ar LIKE ? OR summary_ar LIKE ? OR title LIKE ? OR summary LIKE ? "
+                     "OR countries LIKE ? OR tags LIKE ?)")
+        args += [f"%{t}%"] * 6
+    return "(" + " OR ".join(parts) + ")", args
+
+
+@app.get("/api/focus")
+def api_focus():
+    cfg = focus_cfg()
+    expr, fargs = focus_expr()
+    n = q(f"SELECT COUNT(*) c FROM items WHERE published >= ? AND {expr}", [now() - 86400] + fargs,
+          one=True)["c"] if expr else 0
+    return jsonify(on=kv_get("focus_on") == "1", terms=cfg["terms"], day=n)
+
+
+@app.post("/api/focus")
+def api_focus_set():
+    d = request.get_json(force=True, silent=True) or {}
+    if "terms" in d:
+        raw = d["terms"] if isinstance(d["terms"], list) else re.split(r"[,،\n]+", str(d["terms"]))
+        terms = []
+        for t in raw:
+            t = clean(str(t))[:40]
+            if len(t) >= 2 and t not in terms:
+                terms.append(t)
+        kv_set("focus_terms", json.dumps(terms[:8], ensure_ascii=False))
+    if "on" in d:
+        kv_set("focus_on", "1" if d["on"] else "0")
+    return api_focus()
+
+
 @app.get("/api/items")
 def api_items():
     a = request.args
@@ -2053,21 +2108,32 @@ def api_items():
     for w in text.split()[:6]:
         where.append("(title_ar LIKE ? OR summary_ar LIKE ? OR title LIKE ? OR summary LIKE ? OR source_ar LIKE ?)")
         args += [f"%{w}%"] * 5
+    fexpr, fargs = focus_expr()
+    if a.get("focus_only") == "1":
+        if not fexpr:
+            return jsonify(total=0, items=[])
+        where.append(fexpr); args += fargs
     wsql = " AND ".join(where)
+    # عمود fx: المادة تخص موضوع التركيز (ضمن آخر يومين) فتتقدّم في الترتيب
+    if fexpr:
+        fx_sql, fx_args = f"(CASE WHEN published >= ? AND {fexpr} THEN 1 ELSE 0 END)", [now() - FOCUS_HOURS * 3600] + fargs
+    else:
+        fx_sql, fx_args = "0", []
+    order = "fx DESC, published DESC"
     if a.get("dedupe") == "1" and not source:
         # دمج المكرر: خبر واحد لكل حدث (الأحدث)، ومعه عدد ما نقله غيره ضمن النتائج نفسها
-        base = (f"SELECT *, ROW_NUMBER() OVER (PARTITION BY COALESCE(cluster, id) ORDER BY published DESC) rn, "
+        base = (f"SELECT *, {fx_sql} fx, ROW_NUMBER() OVER (PARTITION BY COALESCE(cluster, id) ORDER BY published DESC) rn, "
                 f"COUNT(*) OVER (PARTITION BY COALESCE(cluster, id)) dup FROM items WHERE {wsql}")
         try:
-            total = q(f"SELECT COUNT(*) c FROM ({base}) WHERE rn=1", args, one=True)["c"]
-            rows = q(f"SELECT * FROM ({base}) WHERE rn=1 ORDER BY published DESC LIMIT ? OFFSET ?",
-                     args + [per, (page - 1) * per])
+            total = q(f"SELECT COUNT(*) c FROM ({base}) WHERE rn=1", fx_args + args, one=True)["c"]
+            rows = q(f"SELECT * FROM ({base}) WHERE rn=1 ORDER BY {order} LIMIT ? OFFSET ?",
+                     fx_args + args + [per, (page - 1) * per])
             return jsonify(total=total, items=[dict(r) for r in rows], deduped=True)
         except Exception as e:            # نسخة SQLite قديمة بلا دوال النوافذ: نعرض بلا دمج
             log.warning("dedupe: %s", e)
     total = q(f"SELECT COUNT(*) c FROM items WHERE {wsql}", args, one=True)["c"]
-    rows = q(f"SELECT * FROM items WHERE {wsql} ORDER BY published DESC LIMIT ? OFFSET ?",
-             args + [per, (page - 1) * per])
+    rows = q(f"SELECT *, {fx_sql} fx FROM items WHERE {wsql} ORDER BY {order} LIMIT ? OFFSET ?",
+             fx_args + args + [per, (page - 1) * per])
     return jsonify(total=total, items=[dict(r) for r in rows])
 
 
@@ -2141,7 +2207,13 @@ def api_boards():
     for k, n, c in CATEGORIES:
         if k == "tweets" or (k == "keywords" and not get_keywords()):
             continue
-        rows = q("SELECT * FROM items WHERE cat=? ORDER BY published DESC LIMIT 6", (k,))
+        fexpr, fargs = focus_expr()
+        if fexpr:
+            rows = q(f"SELECT *, (CASE WHEN published >= ? AND {fexpr} THEN 1 ELSE 0 END) fx FROM items "
+                     "WHERE cat=? ORDER BY fx DESC, published DESC LIMIT 6",
+                     [now() - FOCUS_HOURS * 3600] + fargs + [k])
+        else:
+            rows = q("SELECT * FROM items WHERE cat=? ORDER BY published DESC LIMIT 6", (k,))
         out.append({"key": k, "name": n, "color": c, "items": [dict(r) for r in rows]})
     return jsonify(boards=out)
 
@@ -4857,7 +4929,8 @@ def start_services():
     threading.Thread(target=translator_loop, daemon=True).start()
     threading.Thread(target=resolver_loop, daemon=True).start()
     threading.Thread(target=safe(countries_backfill), daemon=True).start()
-    threading.Thread(target=books_loop, daemon=True).start()
+    if not IS_ANDROID:
+        threading.Thread(target=books_loop, daemon=True).start()
     if not IS_ANDROID:
         threading.Thread(target=bot_loop, daemon=True).start()
     threading.Thread(target=analysis_loop, daemon=True).start()

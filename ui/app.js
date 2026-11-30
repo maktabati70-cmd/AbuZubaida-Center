@@ -1,7 +1,7 @@
 /* مركز أبو زبيدة للتتبع والرصد — منطق الواجهة */
 const $=s=>document.querySelector(s);
 /* نسخة الهاتف: أقسام ملغاة */
-const PHONE_OFF=new Set(['tweets','keywords','writer','bot','cases','health','settings','map']);
+const PHONE_OFF=new Set(['tweets','keywords','writer','bot','cases','health','settings','map','books']);
 if(window.AndroidBridge)document.body.classList.add('android');
 function isAnd(){return document.body.classList.contains('android')}
 function phoneOff(k){return isAnd()&&PHONE_OFF.has(k)}
@@ -11,6 +11,7 @@ const S={cat:'dash',hours:0,source:'',tag:'',q:'',page:1,per:30,total:0,ids:new 
 const CF={q:'',region:'',cat:''};
 const TITLE_DEFAULT='مركز أبو زبيدة للتتبع والرصد';
 const DESC={
+ focus:'كل ما يخص موضوع التركيز الذي اخترته، الأحدث أولاً. وفي باقي الصفحات تتقدّم هذه المواد على غيرها.',
  settings:'التحديث التلقائي، والفتح من الجوال، ووضع الشاشة الكبيرة.',
  ask:'اسأل سؤالاً عادياً، فيجيبك المركز من الأخبار والدراسات التي رصدها، مع أرقام مصادر كل معلومة.',
  research:'نتائج البحث في دراسات ومقالات كل مراكز البحث ومكافحة الإرهاب والأمن فقط، دون الأخبار.',
@@ -41,8 +42,8 @@ const DESC={
  books:'كتب صدرت خلال آخر سنتين عن الإرهاب والحروب والسياسة والأمن والاستخبارات، مع غلافها وملخصها المترجم ورابطها.',
  health:'حالة كل مصدر في آخر دورة جلب. المصادر التي لا يعمل رابطها تُجلب عبر بحث أخبار Google لنفس الموقع.'
 };
-const CODES={research:'SEARCH / CENTERS',settings:'SYSTEM / SETTINGS',ask:'QUERY / ASK',sanctions:'DESIGNATIONS / SANCTIONS',cases:'CASE FILES',archive:'EVIDENCE / ARCHIVE',official:'SEC-11 / OFFICIAL',map:'GEO / LIVE-MAP',alerts:'EARLY WARNING / ALERTS',bot:'RELAY / TELEGRAM-BOT',writer:'STUDIO / WRITER',qual:'CRITICAL / EVENTS',dash:'COMMAND / OVERVIEW',all:'ALL-SOURCES',world:'SEC-01 / GLOBAL',arab:'SEC-02 / ARAB',think_global:'SEC-03 / THINK-TANKS',think_arab:'SEC-04 / ARAB-RESEARCH',terror:'SEC-05 / COUNTER-TERRORISM',war:'SEC-06 / CONFLICT',economy:'SEC-07 / ECONOMY',tweets:'SEC-08 / TELEGRAM',keywords:'SEC-09 / WATCHLIST',intel:'SEC-10 / SECURITY-INTEL',countries:'GEO / COUNTRIES',books:'LIBRARY / BOOKS',centers:'DIRECTORY / CENTERS',saved:'ARCHIVE / SAVED',health:'SYSTEM / SOURCES'};
-const EXTRA={research:'البحث في مواد المراكز',settings:'الإعدادات',ask:'اسأل المركز',sanctions:'العقوبات والتصنيفات',cases:'ملفات القضايا',archive:'الأرشيف والعناوين المعدّلة',map:'الخريطة التفاعلية',alerts:'الإنذار المبكر',bot:'بوت تيليغرام',writer:'كاتب المقالات والدراسات',qual:'أخبار نوعية',dash:'لوحة القيادة',all:'كل الأخبار',countries:'الدول',books:'مكتبة الكتب',centers:'دليل المراكز',saved:'المحفوظات',health:'صحة المصادر والترجمة'};
+const CODES={focus:'FOCUS / PRIORITY',research:'SEARCH / CENTERS',settings:'SYSTEM / SETTINGS',ask:'QUERY / ASK',sanctions:'DESIGNATIONS / SANCTIONS',cases:'CASE FILES',archive:'EVIDENCE / ARCHIVE',official:'SEC-11 / OFFICIAL',map:'GEO / LIVE-MAP',alerts:'EARLY WARNING / ALERTS',bot:'RELAY / TELEGRAM-BOT',writer:'STUDIO / WRITER',qual:'CRITICAL / EVENTS',dash:'COMMAND / OVERVIEW',all:'ALL-SOURCES',world:'SEC-01 / GLOBAL',arab:'SEC-02 / ARAB',think_global:'SEC-03 / THINK-TANKS',think_arab:'SEC-04 / ARAB-RESEARCH',terror:'SEC-05 / COUNTER-TERRORISM',war:'SEC-06 / CONFLICT',economy:'SEC-07 / ECONOMY',tweets:'SEC-08 / TELEGRAM',keywords:'SEC-09 / WATCHLIST',intel:'SEC-10 / SECURITY-INTEL',countries:'GEO / COUNTRIES',books:'LIBRARY / BOOKS',centers:'DIRECTORY / CENTERS',saved:'ARCHIVE / SAVED',health:'SYSTEM / SOURCES'};
+const EXTRA={focus:'التركيز',research:'البحث في مواد المراكز',settings:'الإعدادات',ask:'اسأل المركز',sanctions:'العقوبات والتصنيفات',cases:'ملفات القضايا',archive:'الأرشيف والعناوين المعدّلة',map:'الخريطة التفاعلية',alerts:'الإنذار المبكر',bot:'بوت تيليغرام',writer:'كاتب المقالات والدراسات',qual:'أخبار نوعية',dash:'لوحة القيادة',all:'كل الأخبار',countries:'الدول',books:'مكتبة الكتب',centers:'دليل المراكز',saved:'المحفوظات',health:'صحة المصادر والترجمة'};
 const P={
  radar:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.4-6.4"/>',
  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -78,7 +79,7 @@ const P={
  pdf:'<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 16h4"/>',
  swap:'<path d="M7 7h12l-3-3M17 17H5l3 3"/>'
 };
-const CICON={research:'centers',settings:'gear',ask:'search',sanctions:'shield',cases:'centers',archive:'bookmark',official:'columns',map:'globe',alerts:'bell',bot:'send',writer:'pen',qual:'bolt',dash:'radar',all:'grid',world:'globe',arab:'news',think_global:'columns',think_arab:'building',terror:'shield',war:'target',economy:'chart',tweets:'send',keywords:'search',intel:'lock',countries:'flag',country:'flag',books:'book',centers:'centers',saved:'bookmark',health:'pulse'};
+const CICON={focus:'target',research:'centers',settings:'gear',ask:'search',sanctions:'shield',cases:'centers',archive:'bookmark',official:'columns',map:'globe',alerts:'bell',bot:'send',writer:'pen',qual:'bolt',dash:'radar',all:'grid',world:'globe',arab:'news',think_global:'columns',think_arab:'building',terror:'shield',war:'target',economy:'chart',tweets:'send',keywords:'search',intel:'lock',countries:'flag',country:'flag',books:'book',centers:'centers',saved:'bookmark',health:'pulse'};
 const ico=(n)=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]||''}</svg>`;
 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -139,10 +140,10 @@ function card(it,lead){
  const showOrig=it.translated===1&&it.lang!=='ar'&&it.title&&it.title!==T(it);
  const sv=isSaved(it.id);
  const recent=Date.now()/1000-it.published<86400;
- return `<article class="item${lead?' lead':''}${seen(it.id)?' seen':''}" data-id="${it.id}" style="--c:${c.color}">
+ return `<article class="item${lead?' lead':''}${it.fx&&S.cat!=='focus'?' fx':''}${seen(it.id)?' seen':''}" data-id="${it.id}" style="--c:${c.color}">
   <div class="when"><b>${recent?hm(it.published):dm(it.published)}</b>${recent?'اليوم':''}</div>
   <div>
-   <div class="meta">${evHtml(it.events)}${vfHtml(it)}${edHtml(it)}${it.kind==='video'?'<span class="badge vid">▶ فيديو</span>':''}${srcHtml(it)}${['all','center','saved','qual','country'].includes(S.cat)?`<span>${esc(c.name)}</span>`:''}<time title="${esc(fmt(it.published))}">${ago(it.published)}</time>${fresh&&!seen(it.id)?'<span class="badge new">جديد</span>':''}${seen(it.id)?'<span class="badge seen">✓ تمت زيارتها</span>':''}${state(it)}<span class="ref">REF-${it.id.slice(0,6).toUpperCase()}</span></div>
+   <div class="meta">${it.fx&&S.cat!=='focus'?'<span class="badge fxb">تركيز</span>':''}${evHtml(it.events)}${vfHtml(it)}${edHtml(it)}${it.kind==='video'?'<span class="badge vid">▶ فيديو</span>':''}${srcHtml(it)}${['all','center','saved','qual','country'].includes(S.cat)?`<span>${esc(c.name)}</span>`:''}<time title="${esc(fmt(it.published))}">${ago(it.published)}</time>${fresh&&!seen(it.id)?'<span class="badge new">جديد</span>':''}${seen(it.id)?'<span class="badge seen">✓ تمت زيارتها</span>':''}${state(it)}<span class="ref">REF-${it.id.slice(0,6).toUpperCase()}</span></div>
    <h3><button class="ttl" data-open="${it.id}">${esc(T(it))}</button></h3>
    ${showOrig&&lead?`<span class="orig">${esc(it.title)}</span>`:''}
    ${it.summary_ar?`<p>${esc(it.summary_ar)}</p>`:''}
@@ -177,7 +178,7 @@ function navi(key,name,color,count,ratio){if(phoneOff(key))return'';return `<but
 function renderNav(){
  const sum=META.categories.reduce((a,c)=>a+c.day,0);
  const max=Math.max(1,...META.categories.map(c=>c.day));
- let h='<div class="navgrp">COMMAND</div>'+navi('dash','لوحة القيادة','var(--acc)','')+navi('qual','أخبار نوعية','var(--red)',QSTATS?QSTATS.total:'')+navi('alerts','الإنذار المبكر','#F59E0B',ALN||'')+navi('map','الخريطة التفاعلية','var(--acc)','')+navi('ask','اسأل المركز','var(--acc)','')+navi('all','كل الأخبار','var(--acc)',sum);
+ let h='<div class="navgrp">COMMAND</div>'+navi('dash','لوحة القيادة','var(--acc)','')+navi('qual','أخبار نوعية','var(--red)',QSTATS?QSTATS.total:'')+navi('alerts','الإنذار المبكر','#F59E0B',ALN||'')+navi('map','الخريطة التفاعلية','var(--acc)','')+navi('ask','اسأل المركز','var(--acc)','')+(FOCUS.on?navi('focus','التركيز: '+FOCUS.terms.join('، '),'var(--gold)',FOCUS.day||''):'')+navi('all','كل الأخبار','var(--acc)',sum);
  h+='<div class="navgrp">SECTIONS / الأقسام</div>';
  META.categories.forEach(c=>h+=navi(c.key,c.name,c.color,c.day,c.key==='tweets'||c.key==='keywords'?null:c.day/max));
  h+='<div class="navgrp">TOOLS / الأدوات</div>'+navi('centers','دليل المراكز','var(--acc)',CENTERS.length||'')+navi('countries','الدول','var(--acc)',CTY.length||'')+navi('books','مكتبة الكتب','var(--gold)',BOOKS_N||'')+navi('writer','كاتب المقالات','var(--acc)','')+navi('bot','بوت تيليغرام','#38BDF8',BOTON?'يعمل':'')+navi('sanctions','العقوبات والتصنيفات','#E11D48',META.sanc_new||'')+navi('cases','ملفات القضايا','var(--gold)','')+navi('archive','الأرشيف','var(--acc)','')+navi('saved','المحفوظات','var(--gold)',savedList().length||'')+navi('settings','الإعدادات','var(--muted)','')+navi('health','صحة المصادر والترجمة',META.health.fail||META.tr_stats.down?'var(--red)':'var(--green)',META.health.fail?META.health.fail+' متعطل':'');
@@ -281,7 +282,7 @@ function setView(cat){
  load(true)}
 function renderActiveTag(){$('#activetag').innerHTML=S.tag&&!['center','country'].includes(S.cat)?`<button class="activetag" id="cleartag" aria-label="إلغاء تصفية الموضوع">${esc(S.tag.replace('★',''))} ×</button>`:''}
 let DEDUPE=lsGet('rased_dedupe','1')==='1';
-function params(page,per){const c=S.cat==='center',k=S.cat==='country',ql=S.cat==='qual';return new URLSearchParams({dedupe:DEDUPE&&!c?'1':'',cat:(c||k||ql)?'all':S.cat,hours:S.hours,source:c?S.center:S.source,tag:S.tag,q:S.q,country:k?S.country:'',qual:ql?'1':'',event:ql?(S.event||''):'',page,per})}
+function params(page,per){const c=S.cat==='center',k=S.cat==='country',ql=S.cat==='qual',fo=S.cat==='focus';return new URLSearchParams({focus_only:fo?'1':'',dedupe:DEDUPE&&!c?'1':'',cat:(c||k||ql||fo)?'all':S.cat,hours:S.hours,source:c?S.center:S.source,tag:S.tag,q:S.q,country:k?S.country:'',qual:ql?'1':'',event:ql?(S.event||''):'',page,per})}
 async function load(reset){
  const tok=++LOADTOK;
  const feed=$('#feed');feed.className='feed list'+(S.compact?' compact':'');
@@ -349,7 +350,7 @@ async function loadDash(){
   const d=await api('/api/boards');
   $('#boards').innerHTML=d.boards.map(b=>{b.items.forEach(i=>ITEMS.set(i.id,i));
    return `<section class="box board" style="--c:${b.color}"><div class="boxh" style="--c:${b.color}">${ico(CICON[b.key])}${esc(b.name)}<span class="sp"></span><button class="lnk" data-cat="${b.key}">عرض الكل</button></div>
-   ${b.items.length?`<ol>${b.items.map(i=>`<li><button class="bt${seen(i.id)?' seen':''}" data-open="${i.id}"><time>${Date.now()/1000-i.published<86400?hm(i.published):dm(i.published)}</time><span><span class="t${i.translated===1?'':' pend'}">${esc(T(i))}</span><span class="s">${esc(i.source_ar)}</span></span></button></li>`).join('')}</ol>`:'<div class="empty-s">لا مواد بعد.</div>'}</section>`}).join('');
+   ${b.items.length?`<ol>${b.items.map(i=>`<li><button class="bt${i.fx?' fx':''}${seen(i.id)?' seen':''}" data-open="${i.id}"><time>${Date.now()/1000-i.published<86400?hm(i.published):dm(i.published)}</time><span><span class="t${i.translated===1?'':' pend'}">${esc(T(i))}</span><span class="s">${esc(i.source_ar)}</span></span></button></li>`).join('')}</ol>`:'<div class="empty-s">لا مواد بعد.</div>'}</section>`}).join('');
  }catch(e){$('#boards').innerHTML='<div class="empty"><b>تعذّر الاتصال بالخادم</b>تأكد أن البرنامج ما زال يعمل.</div>'}
  if(!isAnd())loadTweets();loadCty().then(renderDashCty).catch(()=>{});loadQualBox()}
 
@@ -928,6 +929,7 @@ async function loadTicker(){
 /* التحديث الدوري */
 async function poll(){
  try{
+  loadFocus().then(()=>META&&renderNav()).catch(()=>{});
   await loadQStats().catch(()=>{});
   loadAlertCount();
   await loadMeta();loadTicker();
@@ -1200,6 +1202,7 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||['localhost','12
  try{BOTON=(await api('/api/bot')).cfg.enabled}catch(e){}
  loadAlertCount();
  try{const b=await api('/api/books');BOOKS_N=b.topics.reduce((a,t)=>a+t.count,0)}catch(e){}
+ try{await loadFocus()}catch(e){}
  try{await loadMeta()}catch(e){}
  setView('dash');loadTicker().catch(()=>{});
  setInterval(poll,45000);
@@ -1214,3 +1217,27 @@ document.addEventListener('click',async e=>{const b=e.target.closest('#phupd');i
   if(d.state&&d.state.ready){toast('جارٍ إعادة التشغيل…');setTimeout(()=>window.AndroidBridge?AndroidBridge.restart():location.reload(),500)}
   else toast('التطبيق محدَّث')}catch(err){toast('تعذّر التحديث الآن')}
  b.disabled=false});
+
+/* التركيز: موضوع يختاره المستخدم فتتقدّم مواده في كل الصفحات */
+var FOCUS={on:false,terms:[],day:0};
+async function loadFocus(){FOCUS=await api('/api/focus');renderFocus();return FOCUS}
+function renderFocus(){const on=FOCUS.on&&FOCUS.terms.length;
+ $('#focuson').checked=!!FOCUS.on;
+ if(document.activeElement!==$('#focusq'))$('#focusq').value=FOCUS.terms.join('، ');
+ $('#focusn').textContent=on?(FOCUS.day+' اليوم'):'';
+ $('#focusbox').classList.toggle('on',!!on)}
+async function saveFocus(body){
+ try{FOCUS=await api('/api/focus',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){toast('تعذّر حفظ التركيز');return}
+ renderFocus();if(META)renderNav();
+ if(S.cat==='focus'&&!FOCUS.on)return setView('dash');
+ if(S.cat==='dash')loadDash();else if(!['centers','countries','archive','sanctions','alerts','ask','saved'].includes(S.cat))load(true);
+ toast(FOCUS.on&&FOCUS.terms.length?'التركيز مفعّل على: '+FOCUS.terms.join('، '):'التركيز مطفأ')}
+$('#focuson').addEventListener('change',e=>{
+ const t=$('#focusq').value.trim();
+ if(e.target.checked&&!t){e.target.checked=false;$('#focusq').focus();toast('اكتب موضوع التركيز أولاً');return}
+ saveFocus({on:e.target.checked,terms:t})});
+function focusSubmit(force){const t=$('#focusq').value.trim();
+ if(!force&&t===FOCUS.terms.join('، '))return;
+ saveFocus(t?{terms:t,on:true}:{terms:'',on:false})}
+$('#focusq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();focusSubmit(true);e.target.blur()}});
+$('#focusq').addEventListener('blur',()=>focusSubmit(false));
