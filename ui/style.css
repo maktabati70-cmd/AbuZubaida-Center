@@ -998,3 +998,5 @@ body.android [data-cat="map"]{display:none!important}
 .pdfov{position:fixed;inset:0;z-index:300;background:#2a2f36}
 .pdfov iframe{border:0;width:100%;height:100%;display:block}
 .pdfov .pdfx{position:absolute;top:8px;left:8px;z-index:2;width:40px;height:40px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:18px}
+.bfrow{margin-top:8px;align-items:center;gap:10px;flex-wrap:wrap}
+#bfstat{font-family:var(--fd);letter-spacing:0;font-size:13px;color:var(--muted)}

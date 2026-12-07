@@ -157,7 +157,7 @@ function card(it,lead){
 function emptyHtml(){
  if(META&&META.categories.every(c=>!c.total))return'<div class="empty"><b>يجري الجلب الأول من المصادر</b>ستظهر العناصر هنا خلال دقائق، وتُترجم تباعاً.</div>';
  if(S.cat==='keywords'&&!META?.keywords.length)return'<div class="empty"><b>لا توجد كلمات مراقَبة بعد</b>أضف كلمة في الحقل أعلاه ليبدأ المركز برصدها.</div>';
- if(S.cat==='center')return'<div class="empty"><b>لا توجد مواد لهذا المركز حالياً</b>'+(isAnd()?'يجلب البرنامج أرشيف آخر 3 أشهر للمراكز تدريجياً في الخلفية، فقد تظهر مواده خلال الساعات القادمة.':'قد لا يكون نشر شيئاً خلال الأشهر الثلاثة الأخيرة، أو أن مصدره متعطل. راجع «صحة المصادر».')+'</div>';
+ if(S.cat==='center')return'<div class="empty"><b>لا توجد مواد لهذا المركز حالياً</b>اضغط الزر لجلب مواده المنشورة خلال آخر 3 أشهر.<div class="dlgacts" style="justify-content:center"><button class="ibtn primary" data-bfone="'+esc(S.center)+'">جلب مواد هذا المركز</button></div></div>';
  return'<div class="empty"><b>لا توجد نتائج لهذه المرشحات</b>وسّع المدة الزمنية، أو اختر كل المصادر، أو امسح البحث.</div>'}
 
 /* البيانات الوصفية */
@@ -241,7 +241,7 @@ let SAVT;addEventListener('scroll',()=>{clearTimeout(SAVT);SAVT=setTimeout(saveL
 function setView(cat){
  closeDrawer();if(phoneOff(cat))cat='dash';
  if(!HNAV&&LASTV&&(LASTV.cat!==cat||cat==='center'||cat==='country')){HIST.push({...LASTV,y:window.scrollY});if(HIST.length>40)HIST.shift()}
- LASTV={cat,center:cat==='center'?S.center:'',country:cat==='country'?S.country:''};setTimeout(saveLast,0);
+ LASTV={cat,center:cat==='center'?S.center:'',country:cat==='country'?S.country:''};setTimeout(saveLast,0);if(cat==='centers')setTimeout(bfPoll,300);
  NAVAC.abort();NAVAC=new AbortController();
  if(!QSETTING){QALL=false;if(S.q||$('#q').value){S.q='';$('#q').value='';Object.values(QLOCAL).forEach(sel=>{const el=$(sel);if(el&&el.value){el.value='';el.dispatchEvent(new Event('input'))}})}}
  S.cat=cat;S.source='';S.tag='';S.page=1;if(cat!=='center')S.center='';if(cat!=='country')S.country='';
@@ -1005,7 +1005,7 @@ function renderDlg(){const it=ITEMS.get(CUR.id)||savedList().find(x=>x.id===CUR.
 function renderFull(){
  const box=$('#full');if(!box)return;const d=CUR.full;const id=CUR.id;
  if(!d){box.innerHTML='<div class="spinner">جارٍ جلب النص الكامل وترجمته…</div>';return}
- if(!d.ok){box.innerHTML=`<h4>النص الكامل</h4><p class="err">${esc(d.error)}</p><div class="dlgacts">${d.pdf?`<button class="ibtn primary" data-pdfview="${id}">${ico('pdf')}عرض الملف داخل البرنامج</button>`:''}${!d.pdf&&window.AndroidBridge&&AndroidBridge.openReader&&d.link?`<button class="ibtn primary" data-reader="${id}">${ico('open')}افتح الصفحة وتحقق بنفسك</button>`:''}<a class="ibtn${d.pdf?'':' primary'}" href="/go/${id}" target="_blank" rel="noopener">${ico('link')}فتح المقال في موقعه</a><button class="ibtn" id="retryfull">أعد المحاولة</button></div>`;return}
+ if(!d.ok){box.innerHTML=`<h4>النص الكامل</h4><p class="err">${esc(d.error)}</p><div class="dlgacts">${d.pdf?`<button class="ibtn primary" data-pdfview="${id}">${ico('pdf')}عرض الملف داخل البرنامج</button>`:''}<a class="ibtn${d.pdf?'':' primary'}" href="/go/${id}" target="_blank" rel="noopener">${ico('link')}فتح المقال في موقعه</a><button class="ibtn" id="retryfull">أعد المحاولة</button></div>`;return}
  let host='';try{host=new URL(d.link).hostname}catch(e){}
  const o=CUR.showOrig;const paras=o?(d.orig||d.paragraphs):d.paragraphs;
  box.innerHTML=`<h4>${o?'النص الكامل الأصلي':'النص الكامل مترجماً'}</h4>`
@@ -1294,9 +1294,15 @@ function openPdf(id){$('#pdfov')?.remove();
 function closePdf(){const ov=$('#pdfov');if(!ov)return false;const re=ov.dataset.reopen;ov.remove();if(re){try{$('#dlg').showModal()}catch(e){}}return true}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pdfview]');if(b){e.preventDefault();openPdf(b.dataset.pdfview)}});
 
-/* الهاتف: فتح صفحة المقال في المتصفح الداخلي، يجتاز المستخدم التحقق بنفسه ثم يُستخرج النص ويُترجم */
-document.addEventListener('click',e=>{const b=e.target.closest('[data-reader]');if(!b)return;e.preventDefault();
- const d=CUR.full;if(!d||!d.link)return;AndroidBridge.openReader(d.link,b.dataset.reader)});
-window.__readerDone=function(id,d){
- if(!d||!d.ok){toast((d&&d.error)||'تعذّر استخراج النص');return}
- toast('تم استخراج النص');if(CUR.id===id){CUR.full=d;renderFull()}};
+/* زر جلب أرشيف المراكز لآخر 3 أشهر */
+let BFT=null;
+function bfShow(d){const b=$('#bfbtn'),st=$('#bfstat');if(!b)return;
+ b.disabled=!!d.running;b.textContent=d.running?'جارٍ الجلب…':'جلب مواد المراكز لآخر 3 أشهر';
+ st.textContent=d.running?`${d.done} من ${d.total} مركزاً، أُضيفت ${d.added} مادة`:(d.total?`اكتمل: أُضيفت ${d.added} مادة`:'')}
+async function bfPoll(){clearTimeout(BFT);try{const d=await api('/api/centers/backfill');bfShow(d);
+ if(d.running)BFT=setTimeout(bfPoll,3000);else if(d.total&&S.cat==='centers')loadCenters().then(renderCenters).catch(()=>{});
+ else if(d.total&&S.cat==='center')load(true)}catch(e){}}
+async function bfStart(name){try{const d=await api('/api/centers/backfill',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(name?{name}:{})});
+ bfShow(d);toast(name?'جارٍ جلب مواد المركز…':'بدأ جلب مواد المراكز، قد يستغرق بعض الوقت');BFT=setTimeout(bfPoll,2000)}catch(e){toast('تعذّر البدء')}}
+document.addEventListener('click',e=>{if(e.target.closest('#bfbtn')){bfStart();return}
+ const o=e.target.closest('[data-bfone]');if(o){o.disabled=true;o.textContent='جارٍ الجلب…';bfStart(o.dataset.bfone)}});

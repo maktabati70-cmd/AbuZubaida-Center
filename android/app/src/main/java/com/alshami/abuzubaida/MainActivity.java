@@ -49,9 +49,6 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
     private WebView printView;
-    private LinearLayout readerBox;     // المتصفح الداخلي: يفتح صفحة المقال ليجتاز المستخدم التحقق بنفسه
-    private WebView readerWeb;
-    private String readerId;
     private volatile boolean waiting = false;
 
     @Override
@@ -315,11 +312,6 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void openReader(String url, String id) {
-            ui.post(() -> showReader(url, id));
-        }
-
-        @JavascriptInterface
         public void restart() {
             ui.post(MainActivity.this::restartApp);
         }
@@ -338,120 +330,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showReader(String url, String id) {
-        closeReader();
-        readerId = id;
-        readerBox = new LinearLayout(this);
-        readerBox.setOrientation(LinearLayout.VERTICAL);
-        readerBox.setBackgroundColor(Color.WHITE);
-
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(Color.parseColor("#15181C"));
-        int p = dp(6);
-        bar.setPadding(p, p, p, p);
-
-        Button close = new Button(this);
-        close.setText("إغلاق");
-        close.setOnClickListener(v -> closeReader());
-        bar.addView(close);
-
-        TextView hint = new TextView(this);
-        hint.setText("أكمل التحقق إن ظهر، ثم اضغط «استخراج النص»");
-        hint.setTextColor(Color.parseColor("#DDE6EE"));
-        hint.setTextSize(12);
-        hint.setPadding(dp(8), 0, dp(8), 0);
-        bar.addView(hint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button grab = new Button(this);
-        grab.setText("استخراج النص");
-        grab.setOnClickListener(v -> grabReader());
-        bar.addView(grab);
-
-        readerBox.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        readerWeb = new WebView(this);
-        WebSettings rs = readerWeb.getSettings();
-        rs.setJavaScriptEnabled(true);
-        rs.setDomStorageEnabled(true);
-        rs.setLoadWithOverviewMode(true);
-        rs.setUseWideViewPort(true);
-        rs.setSupportZoom(true);
-        rs.setBuiltInZoomControls(true);
-        rs.setDisplayZoomControls(false);
-        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(readerWeb, true);
-        readerWeb.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
-                String u = req.getUrl().toString();
-                return !(u.startsWith("http://") || u.startsWith("https://"));   // روابط التطبيقات الأخرى لا تُفتح هنا
-            }
-        });
-        readerBox.addView(readerWeb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        root.addView(readerBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        readerWeb.loadUrl(url);
-    }
-
-    private void closeReader() {
-        if (readerBox != null) {
-            root.removeView(readerBox);
-            if (readerWeb != null) readerWeb.destroy();
-        }
-        readerBox = null;
-        readerWeb = null;
-    }
-
-    private void grabReader() {
-        if (readerWeb == null) return;
-        final String id = readerId;
-        final String pageUrl = readerWeb.getUrl();
-        readerWeb.evaluateJavascript("document.documentElement.outerHTML", v -> {
-            String html;
-            try {
-                html = new org.json.JSONArray("[" + v + "]").getString(0);
-            } catch (Exception e) {
-                html = "";
-            }
-            final String body = html;
-            new Thread(() -> {
-                String res;
-                try {
-                    HttpURLConnection c = (HttpURLConnection) new URL(BASE + "api/article/" + Uri.encode(id) + "/html").openConnection();
-                    c.setRequestMethod("POST");
-                    c.setDoOutput(true);
-                    c.setConnectTimeout(3000);
-                    c.setReadTimeout(120000);
-                    c.setRequestProperty("Content-Type", "text/html; charset=utf-8");
-                    c.setRequestProperty("X-Page-Url", pageUrl == null ? "" : pageUrl);
-                    c.getOutputStream().write(body.getBytes("UTF-8"));
-                    java.io.InputStream in = c.getResponseCode() < 400 ? c.getInputStream() : c.getErrorStream();
-                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                    res = out.toString("UTF-8");
-                    c.disconnect();
-                } catch (Exception e) {
-                    res = "{\"ok\":false,\"error\":\"تعذّر الاتصال بالمحرك\"}";
-                }
-                final String json = res;
-                ui.post(() -> {
-                    boolean ok = json.contains("\"ok\": true") || json.contains("\"ok\":true");
-                    if (ok) closeReader();
-                    web.evaluateJavascript("window.__readerDone&&window.__readerDone(" + org.json.JSONObject.quote(id) + "," + json + ")", null);
-                });
-            }).start();
-        });
-    }
-
     @Override
     public void onBackPressed() {
-        if (readerBox != null) {
-            if (readerWeb != null && readerWeb.canGoBack()) readerWeb.goBack();
-            else closeReader();
-            return;
-        }
+
         if (customView != null) {
             web.getWebChromeClient();
             if (customCallback != null) customCallback.onCustomViewHidden();

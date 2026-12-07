@@ -42,9 +42,9 @@ from collections import Counter
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
-from urllib.parse import parse_qs, quote, quote_plus, unquote, urlparse
+from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.07.5"
+VERSION = "2026.12.08"
 
 
 def _no_console_window():
@@ -1446,13 +1446,104 @@ def set_status(name, cat, ok, count, via, err):
       (name, cat, 1 if ok else 0, count, via, t, t if ok else 0, err))
 
 
+# ───────────────────────── مواد المراكز: مقالات ودراسات فقط ─────────────────────────
+# صفحات الكتّاب والأقسام والفعاليات وغيرها ليست مقالات: لا تُحفظ
+NON_ARTICLE_PATH = re.compile(
+    r"/(authors?|people|person|staff|experts?|scholars?|fellows?|team|our-team|about|about-us|who-we-are|contact|"
+    r"contact-us|tags?|topics?|categor(?:y|ies)|sections?|regions?|countries|programs?|centers?|initiatives?|"
+    r"search|donate|support-us|careers|jobs|subscribe|newsletters?|login|register|events?|calendar|"
+    r"media-contacts?|press-room|bio|biography|profiles?|page/\d+)(/|$)", re.I)
+NON_ARTICLE_TITLE = re.compile(
+    r"(\bAuthor at\b|\bArchives?\b|\bProfile\b|\bBiography\b|^\s*Experts?\b|\bOur (?:Team|Staff|People|Experts)\b|"
+    r"\bSearch Results?\b|\bPage \d+\b|\bContact Us\b|\bAbout Us\b|\bDonate\b|\bCareers\b|\bNewsletters?\b|"
+    r"\bSubscribe\b|\bUpcoming Events\b|\bPast Events\b|^\s*Events?\s*$|^\s*Topics?\s*$|^\s*Programs?\s*$|"
+    r"أرشيف|من نحن|اتصل بنا|الكتّاب|الكتاب والباحثون|الباحثون|فريق العمل|صفحة \d+|الفعاليات|كاتب في)", re.I)
+
+
+def is_article_url(url):
+    try:
+        path = urlparse(url).path
+    except Exception:
+        return True
+    if re.fullmatch(r"/?([a-z]{2}(-[a-z]{2})?/?)?(index\.\w+)?", path or "", re.I):     # الصفحة الرئيسية
+        return False
+    return not NON_ARTICLE_PATH.search(path)
+
+
+def is_center_noise(title, url):
+    """صفحة كاتب أو قسم أو فعالية بدل مقال أو دراسة."""
+    if NON_ARTICLE_TITLE.search(title or ""):
+        return True
+    return bool(url) and not is_gnews(url) and not is_article_url(url)
+
+
+FEED_PATHS = ("/feed/", "/rss", "/rss.xml", "/feed.xml", "/index.xml", "/atom.xml", "/en/feed/", "/ar/feed/")
+
+
+def _same_site(url, site):
+    try:
+        d = urlparse(url).netloc.lower().replace("www.", "")
+    except Exception:
+        return False
+    s = site.lower().replace("www.", "").split("/")[0]
+    return d == s or d.endswith("." + s) or s.endswith("." + d)
+
+
+def _probe_feed(url, site):
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=10)
+        if r.status_code != 200 or b"<" not in r.content[:200]:
+            return False
+        ents = feedparser.parse(r.content).entries or []
+    except Exception:
+        return False
+    return sum(1 for e in ents if _same_site(e.get("link", ""), site)) >= 3
+
+
+def discover_feed(site):
+    """خلاصة RSS الحقيقية لمركز ليس له خلاصة مسجّلة: روابط مباشرة لمقالاته بدل روابط Google.
+    تُحفظ النتيجة، ويُعاد البحث أسبوعياً إن لم تُوجد."""
+    key = "feed:" + site
+    try:
+        st = json.loads(kv_get(key) or "{}")
+    except Exception:
+        st = {}
+    if st.get("url") or now() - int(st.get("t", 0)) < 7 * 86400:
+        return st.get("url")
+    base = "https://" + site.strip("/")
+    cands = []
+    try:
+        r = requests.get(base + "/", headers=BROWSER_HEADERS, timeout=12)
+        for m in re.finditer(r"<link[^>]+>", r.text[:300000], re.I):
+            tag = m.group(0)
+            if re.search(r"application/(rss|atom)\+xml", tag, re.I) and not re.search(r"comment", tag, re.I):
+                h = re.search(r'href=["\']([^"\']+)', tag)
+                if h:
+                    cands.append(urljoin(r.url, html.unescape(h.group(1))))
+    except Exception:
+        pass
+    cands += [base + p for p in FEED_PATHS]
+    found = None
+    for c in list(dict.fromkeys(cands))[:10]:
+        if _probe_feed(c, site):
+            found = c
+            break
+    kv_set(key, json.dumps({"url": found, "t": now()}))
+    if found:
+        log.info("خلاصة مكتشفة لـ %s: %s", site, found)
+    return found
+
+
 def fetch_source(src):
     name, cat, lang = src["name_ar"], src["cat"], src.get("lang", "en")
     long_cat = cat in LONG_CATS
     entries, via, err = [], "RSS", ""
-    if src.get("url"):
+    feed = src.get("url")
+    if not feed and src.get("site") and not src.get("query") and cat in KEEP3M_CATS:
+        feed = discover_feed(src["site"])            # مركز بلا خلاصة مسجّلة: نبحث عن خلاصته في موقعه
+    if feed:
         try:
-            entries = fetch_rss(src["url"])
+            entries = fetch_rss(feed)
         except Exception as e:
             err = str(e)[:200]
     if src.get("query"):
@@ -1480,6 +1571,8 @@ def fetch_source(src):
                        source_from_title=bool(src.get("query")))
              for e in entries[:limit]]
     items = [i for i in items if i]
+    if cat in KEEP3M_CATS and not src.get("query"):
+        items = [i for i in items if not is_center_noise(i["title"], i["link"])]
     store_items(items)
     set_status(name, cat, bool(items), len(items), via, "" if items else (err or "لا توجد عناصر"))
 
@@ -1493,7 +1586,7 @@ def backfill_source(src):
     name, cat, lang = src["name_ar"], src["cat"], src.get("lang", "en")
     if BF_STOP.is_set() or now() - int(kv_get("bf:" + name, 0) or 0) < BF_EVERY:
         return
-    items, url = [], src.get("url", "")
+    items, url = [], src.get("url", "") or (discover_feed(src["site"]) if src.get("site") else "") or ""
     oldest = now() - STUDY_DAYS * 86400
     if url and re.search(r"/feed/?$", url):          # مواقع ووردبريس: صفحات الأرشيف حتى بلوغ 3 أشهر
         for pg in range(2, 13):
@@ -1523,7 +1616,7 @@ def backfill_source(src):
                 break
             except Exception:
                 pass
-    store_items([i for i in items if i and i["published"] >= oldest])
+    store_items([i for i in items if i and i["published"] >= oldest and not is_center_noise(i["title"], i["link"])])
     if not BF_STOP.is_set():
         kv_set("bf:" + name, now())
 
@@ -1759,11 +1852,15 @@ def fetch_cycle():
             f.result()
         if do_backfill:                 # الأرشفة بخيطين فقط حتى لا تُحظر أخبار Google
             log.info("جلب أرشيف آخر 3 أشهر لمراكز الدراسات…")
-            with ThreadPoolExecutor(max_workers=2) as ex2:
-                BF_STOP.clear()
-                list(ex2.map(safe(backfill_source), [s for s in src["feeds"]
-                                                     if s["cat"] in KEEP3M_CATS and not s.get("query")]))
-            kv_set("last_backfill", now())
+            if BF_LOCK.acquire(blocking=False):        # إن كان زر «جلب الأرشيف» يعمل الآن نتركه يكمل
+                try:
+                    with ThreadPoolExecutor(max_workers=2) as ex2:
+                        BF_STOP.clear()
+                        list(ex2.map(safe(backfill_source), [s for s in src["feeds"]
+                                                             if s["cat"] in KEEP3M_CATS and not s.get("query")]))
+                    kv_set("last_backfill", now())
+                finally:
+                    BF_LOCK.release()
     if IS_ANDROID:
         safe(phone_prune)(src["feeds"])
     ph = ",".join("?" * len(KEEP3M_CATS))
@@ -1871,7 +1968,7 @@ def search_resolve(row):
 
     try:                                              # 1) Bing (نتائج بصيغة RSS)
         r = requests.get("https://www.bing.com/search", params={"q": query, "format": "rss", "setlang": "en"},
-                         headers=HEADERS, timeout=12)
+                         headers=HEADERS, timeout=8)
         if r.status_code == 200:
             for it in re.findall(r"<item>(.*?)</item>", r.text, re.S)[:8]:
                 lk = re.search(r"<link>(.*?)</link>", it, re.S)
@@ -1882,7 +1979,7 @@ def search_resolve(row):
     except Exception as e:
         log.info("bing resolve: %s", str(e)[:100])
     try:                                              # 2) DuckDuckGo (الواجهة البسيطة)
-        r = requests.post("https://html.duckduckgo.com/html/", data={"q": query}, headers=HEADERS, timeout=12)
+        r = requests.post("https://html.duckduckgo.com/html/", data={"q": query}, headers=HEADERS, timeout=8)
         if r.status_code == 200:
             for m in re.finditer(r'class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', r.text, re.S):
                 href, ttl = html.unescape(m.group(1)), TAG_RE.sub("", html.unescape(m.group(2)))
@@ -1906,13 +2003,25 @@ def search_page(row):
 
 def resolve_item(row, deep=False):
     """يعيد الرابط الحقيقي للعنصر ويحدّثه في قاعدة البيانات. deep: يجرّب البحث إن فشل فك رابط Google."""
+    real = _resolve_item(row, deep)
+    if not is_gnews(real) and not is_article_url(real):
+        r2 = q("SELECT cat FROM items WHERE id=?", (row["id"],), one=True)
+        if r2 and r2["cat"] in KEEP3M_CATS:         # صفحة كاتب أو قسم في موقع مركز: ليست مادة
+            x("DELETE FROM items WHERE id=?", (row["id"],))
+    return real
+
+
+def _resolve_item(row, deep=False):
     link = row["link"]
     if not is_gnews(link):
         return link
-    real = gnews_decode(link)
-    if not real and deep and now() - SEARCH_TRIED.get(row["id"], 0) > 1800:
+    real = None
+    if deep and now() - SEARCH_TRIED.get(row["id"], 0) > 1800:
+        # البحث عن الخبر في موقعه أسرع وأنجح الآن من فك رابط Google، فنبدأ به
         SEARCH_TRIED[row["id"]] = now()
         real = search_resolve(row)
+    if not real:
+        real = gnews_decode(link)
     if not real:
         RESOLVE_TRIES[row["id"]] = RESOLVE_TRIES.get(row["id"], 0) + 1
         return link
@@ -2279,6 +2388,62 @@ def region_of(f):
     if f.get("site") in SITE_REGION:
         return SITE_REGION[f["site"]]
     return "العالم العربي" if f["cat"] == "think_arab" or f.get("lang") == "ar" else "دولي"
+
+
+def clean_center_noise():
+    if kv_get("clean_noise") == "1":
+        return
+    ph = ",".join("?" * len(KEEP3M_CATS))
+    n = 0
+    for r in q(f"SELECT id, title, link FROM items WHERE cat IN ({ph})", list(KEEP3M_CATS)):
+        if is_center_noise(r["title"], r["link"]):
+            x("DELETE FROM items WHERE id=?", (r["id"],))
+            n += 1
+    kv_set("clean_noise", "1")
+    log.info("حُذفت %d صفحة ليست مقالات من مواد المراكز", n)
+
+
+BF_RUN = {"running": False, "done": 0, "total": 0, "added": 0}
+BF_LOCK = threading.Lock()
+
+
+def run_center_backfill(names=None):
+    """زر «جلب أرشيف 3 أشهر»: يجلب أرشيف المراكز الناقصة الآن بدل انتظار الجولات."""
+    if not BF_LOCK.acquire(blocking=False):
+        return
+    try:
+        feeds = [f for f in load_sources()["feeds"] if f["cat"] in KEEP3M_CATS and not f.get("query")]
+        if names:
+            feeds = [f for f in feeds if f["name_ar"] in names]
+        else:                                        # الأولوية للمراكز الأقل مواداً
+            cnt = {r["source_ar"]: r["c"] for r in q("SELECT source_ar, COUNT(*) c FROM items WHERE published >= ? "
+                                                    "GROUP BY source_ar", (now() - STUDY_DAYS * 86400,))}
+            feeds = [f for f in feeds if cnt.get(f["name_ar"], 0) < 15]
+            feeds.sort(key=lambda f: cnt.get(f["name_ar"], 0))
+        before = q("SELECT COUNT(*) c FROM items", one=True)["c"]
+        BF_RUN.update(running=True, done=0, total=len(feeds), added=0)
+        BF_STOP.clear()
+        for f in feeds:
+            kv_set("bf:" + f["name_ar"], 0)
+            kv_set("gnlast:" + f["name_ar"], 0)
+            safe(fetch_source)(f)
+            safe(backfill_source)(f)
+            BF_RUN["done"] += 1
+            BF_RUN["added"] = q("SELECT COUNT(*) c FROM items", one=True)["c"] - before
+            BF_STOP.clear()                          # إن أوقفتنا أخبار Google نتابع الجلب المباشر من المواقع
+    finally:
+        BF_RUN["running"] = False
+        BF_LOCK.release()
+
+
+@app.route("/api/centers/backfill", methods=["GET", "POST"])
+def api_centers_backfill():
+    if request.method == "POST" and not BF_RUN["running"]:
+        d = request.get_json(silent=True) or {}
+        names = [d["name"]] if d.get("name") else None
+        threading.Thread(target=run_center_backfill, args=(names,), daemon=True).start()
+        time.sleep(0.2)
+    return jsonify(BF_RUN)
 
 
 @app.get("/api/centers")
@@ -5021,27 +5186,6 @@ def get_article(row, force=False):
             "partial": partial, "untranslated": missing}
 
 
-@app.post("/api/article/<iid>/html")
-def api_article_html(iid):
-    """نص الصفحة كما فتحها المستخدم في المتصفح الداخلي بعد أن اجتاز التحقق بنفسه: نستخرج المقال منها."""
-    row = q("SELECT * FROM items WHERE id=?", (iid,), one=True)
-    if not row:
-        return jsonify(ok=False, error="العنصر غير موجود"), 404
-    page = request.get_data(as_text=True) or ""
-    final = request.headers.get("X-Page-Url") or row["link"]
-    paras = extract_article(page, final) if page else []
-    if not paras:
-        return jsonify(ok=False, error="لم يُعثر على نص مقال في الصفحة. انتظر حتى تكتمل الصفحة ثم أعد المحاولة.")
-    link = resolve_item(row)
-    if is_gnews(link) and final and not is_gnews(final):          # عرفنا الرابط الأصلي من الصفحة نفسها
-        x("UPDATE items SET link=? WHERE id=?", (final, iid))
-        row = q("SELECT * FROM items WHERE id=?", (iid,), one=True)
-        link = final
-    kv_set("orig:" + hashlib.sha1(link.encode("utf-8")).hexdigest(),
-           json.dumps({"o": paras, "via": "المتصفح الداخلي"}, ensure_ascii=False))
-    return jsonify(get_article(row))
-
-
 @app.get("/api/article/<iid>")
 def api_article(iid):
     row = q("SELECT * FROM items WHERE id=?", (iid,), one=True)
@@ -5197,6 +5341,7 @@ def start_services():
     cleanup_removed()
     repair_translations()
     load_sources()
+    threading.Thread(target=safe(clean_center_noise), daemon=True).start()
     if IS_ANDROID:
         safe(phone_cleanup)()
     threading.Thread(target=fetch_loop, daemon=True).start()
