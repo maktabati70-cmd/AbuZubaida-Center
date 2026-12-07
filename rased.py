@@ -44,7 +44,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urlparse
 
-VERSION = "2026.11.30.6"
+VERSION = "2026.12.07.1"
 
 
 def _no_console_window():
@@ -673,14 +673,15 @@ def phone_removed():
 def phone_filter(data):
     """على الهاتف: يُبقي المصادر المختارة غير المعطلة، ويلغي قنوات تيليغرام."""
     gone = phone_removed()
-    data["feeds"] = [f for f in data.get("feeds", []) if f["name_ar"] in PHONE_KEEP and f["name_ar"] not in gone]
+    data["feeds"] = [f for f in data.get("feeds", [])
+                     if (f["name_ar"] in PHONE_KEEP or f["cat"] in CENTER_CATS) and f["name_ar"] not in gone]
     data["telegram_channels"] = []
     return data
 
 
 def phone_cleanup():
     """حذف ما جُمع سابقاً من مصادر لم تعد على الهاتف، ومنشورات تيليغرام، والكلمات المفتاحية."""
-    if kv_get("phone_clean") == "3":
+    if kv_get("phone_clean") in ("3", "4"):
         return
     keep = PHONE_KEEP - phone_removed()
     ph = ",".join("?" * len(keep))
@@ -1903,7 +1904,7 @@ def resolver_loop():
     """يحوّل روابط Google News في الخلفية إلى روابط المواقع الأصلية، الأحدث أولاً."""
     while True:
         try:
-            rows = q("SELECT id, link FROM items WHERE link LIKE '%news.google.com%' "
+            rows = q("SELECT id, link, title, source, published FROM items WHERE link LIKE '%news.google.com%' "
                      "ORDER BY published DESC LIMIT 40")
             rows = [r for r in rows if RESOLVE_TRIES.get(r["id"], 0) < 2]
             if not rows:
@@ -1911,9 +1912,11 @@ def resolver_loop():
                 continue
             fails = 0
             for r in rows:
-                if is_gnews(resolve_item(r)):
+                # إن فشل فك رابط Google مرة: نبحث عن الخبر في موقعه (لمواد آخر 3 أيام)، بهدوء حتى لا نُحظر
+                deep = RESOLVE_TRIES.get(r["id"], 0) >= 1 and r["published"] > now() - 3 * 86400
+                if is_gnews(resolve_item(r, deep=deep)):
                     fails += 1
-                time.sleep(0.4)
+                time.sleep(3 if deep else 0.4)
             if fails == len(rows):
                 time.sleep(60)   # غالباً حدّ مؤقت من Google
         except Exception:
@@ -4328,7 +4331,7 @@ h2{{font:700 13.5pt/1.6 "Noto Kufi Arabic",Arial;margin:0 0 2px}}.m{{color:#777;
 <body><div class="tools"><button onclick="print()">حفظ PDF / طباعة</button></div>
 <div class="brand">مركز أبو زبيدة للتتبع والرصد — ملف قضية</div><h1>{e(c['title'])}</h1>
 <div class="d">{e(c['descr'] or '')}<br><small>{len(rows)} مادة — آخر تحديث {datetime.fromtimestamp(c['updated']).strftime('%Y-%m-%d %H:%M')}</small></div>
-{''.join(body)}<script>addEventListener('load',()=>setTimeout(()=>print(),800))</script></body></html>"""
+{''.join(body)}<script>addEventListener('load',()=>{{const go=()=>setTimeout(()=>print(),400);(document.fonts&&document.fonts.ready?document.fonts.ready.then(go):go())}})</script></body></html>"""
     return Response(page, mimetype="text/html; charset=utf-8")
 
 
@@ -4770,7 +4773,8 @@ def api_resolve(iid):
     row = q("SELECT id, link, title, source FROM items WHERE id=?", (iid,), one=True)
     if not row:
         return jsonify(ok=False), 404
-    return jsonify(ok=True, link=resolve_item(row, deep=True))
+    link = resolve_item(row, deep=True)
+    return jsonify(ok=True, link=search_page(row) if is_gnews(link) else link, found=not is_gnews(link))
 
 
 def reset_providers():
@@ -4896,7 +4900,9 @@ def export_print(iid):
     orig_dir = "rtl" if d["lang"] == "ar" else "ltr"
     orig = ""
     lead_o = f'<p class="lead">{e(d["summary"])}</p>' if d["summary"] else ""
-    if d["lang"] != "ar" or d["paras"]:
+    # الهاتف: النص المترجم فقط (النص الأصلي يضاعف عدد الصفحات)، إلا إذا طُلب صراحة
+    with_orig = not IS_ANDROID or request.args.get("orig") == "1"
+    if with_orig and (d["lang"] != "ar" or d["paras"]):
         orig = (f'<section class="orig" dir="{orig_dir}"><div class="lbl" dir="rtl">النص الأصلي</div>'
                 f'<h1>{e(d["title"])}</h1>{lead_o}'
                 f'{paras(d["paras"])}</section>')
@@ -4904,12 +4910,17 @@ def export_print(iid):
         '<p class="note">تعذّر جلب النص الكامل للمقال؛ حُفظ العنوان والملخص فقط.</p>'
     lead_ar = f'<p class="lead">{e(d["summary_ar"])}</p>' if d["summary_ar"] else ""
     via_line = f'<br>مصدر النص: {e(d["via"])}' if d["via"] else ""
+    fonts = "" if IS_ANDROID else ('<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700'
+                                   '&family=Noto+Kufi+Arabic:wght@700&display=swap" rel="stylesheet">')
     page = f"""<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(d['ref'])} - {e(d['title_ar'][:60])}</title>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&family=Noto+Kufi+Arabic:wght@700&display=swap" rel="stylesheet">
+{fonts}
 <style>
-@page{{size:A4;margin:18mm 16mm}}
-body{{font:13pt/1.9 "Noto Naskh Arabic","Traditional Arabic",Arial,sans-serif;color:#111;margin:0 auto;max-width:780px;padding:24px}}
+@page{{size:A4;margin:16mm 14mm}}
+html{{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+body{{font:13pt/1.9 "Noto Naskh Arabic","Traditional Arabic",system-ui,Arial,sans-serif;color:#111;background:#fff;margin:0 auto;max-width:780px;padding:24px;overflow-wrap:anywhere}}
+img,table,pre{{max-width:100%}}
 .bar{{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #8E6F35;padding-bottom:8px;margin-bottom:6px}}
 .brand{{font:700 14pt "Noto Kufi Arabic",Arial;color:#8E6F35}}
 .meta{{font-size:9.5pt;color:#555;margin-bottom:18px}}
@@ -4924,7 +4935,7 @@ p{{margin:0 0 10px;text-align:justify}}
 .note{{color:#888;font-size:10pt}}
 .tools{{position:fixed;top:12px;left:12px;font-family:Tahoma}}
 .tools button{{font:600 14px Tahoma;padding:9px 18px;border:0;border-radius:6px;background:#8E6F35;color:#fff;cursor:pointer}}
-@media print{{.tools{{display:none}}body{{padding:0}}}}
+@media print{{.tools{{display:none}}body{{padding:0;max-width:none}}p{{text-align:start}}}}
 </style></head><body>
 <div class="tools"><button onclick="print()">حفظ PDF / طباعة</button></div>
 <div class="bar"><span class="brand">مركز أبو زبيدة للتتبع والرصد</span><span class="meta" style="margin:0">{e(d['ref'])}</span></div>
@@ -4933,7 +4944,7 @@ p{{margin:0 0 10px;text-align:justify}}
 {lead_ar}{paras(d['paras_ar'])}{missing}</section>
 {orig}
 <div class="foot">الرابط: {e(d['link'])}{via_line}</div>
-<script>addEventListener('load',()=>setTimeout(()=>print(),800))</script>
+<script>addEventListener('load',()=>{{const go=()=>setTimeout(()=>print(),400);(document.fonts&&document.fonts.ready?document.fonts.ready.then(go):go())}})</script>
 </body></html>"""
     return Response(page, mimetype="text/html; charset=utf-8")
 

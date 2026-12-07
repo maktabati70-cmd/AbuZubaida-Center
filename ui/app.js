@@ -1241,3 +1241,18 @@ function focusSubmit(force){const t=$('#focusq').value.trim();
  saveFocus(t?{terms:t,on:true}:{terms:'',on:false})}
 $('#focusq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();focusSubmit(true);e.target.blur()}});
 $('#focusq').addEventListener('blur',()=>focusSubmit(false));
+
+/* الهاتف: فتح الخبر في موقعه. نجلب الرابط الأصلي أولاً ثم نفتحه في المتصفح، بدل رابط Google الذي لا يفتح */
+document.addEventListener('click',async e=>{
+ if(!isAnd()||!window.AndroidBridge||!AndroidBridge.openExternal)return;
+ const a=e.target.closest('a[href^="/go/"]');if(!a)return;
+ e.preventDefault();e.stopPropagation();
+ if(a.dataset.busy)return;a.dataset.busy='1';
+ const id=a.getAttribute('href').slice(4);
+ toast('جارٍ فتح المصدر…');
+ try{const d=await api('/api/resolve/'+encodeURIComponent(id));
+  if(d.link)AndroidBridge.openExternal(d.link);
+  if(d.found===false)toast('لم يُعثر على رابط المقال، فُتحت نتائج البحث عنه')}
+ catch(err){toast('تعذّر فتح المصدر، تحقق من الاتصال')}
+ finally{delete a.dataset.busy}
+},true);
