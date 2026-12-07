@@ -1000,3 +1000,18 @@ body.android [data-cat="map"]{display:none!important}
 .pdfov .pdfx{position:absolute;top:8px;left:8px;z-index:2;width:40px;height:40px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:18px}
 .bfrow{margin-top:8px;align-items:center;gap:10px;flex-wrap:wrap}
 #bfstat{font-family:var(--fd);letter-spacing:0;font-size:13px;color:var(--muted)}
+/* الحسابات الرسمية */
+.accnote{color:var(--muted);font-size:13px;margin:8px 2px 12px}
+.acccard{padding:14px;margin-bottom:12px}
+.acch{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.acch b{font-size:17px}
+.acclist{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:10px 0}
+.accl{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;color:var(--text);text-decoration:none;min-width:0}
+.accl i{font-style:normal;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--accbg,rgba(30,167,255,.12));color:var(--acc2);font-size:13px;flex:none}
+.accl span{font-weight:600;flex:none}
+.accl bdi{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;margin-inline-start:auto;font-size:13px}
+.accmen{margin:0 2px 12px;color:var(--muted)}
+.linkbtn{background:none;border:0;color:var(--acc2);font:inherit;cursor:pointer;text-decoration:underline}
+#accview .askbox{display:flex;gap:8px}
+#accview .askbox input{flex:1;min-width:0}
+.accsrc{display:flex;gap:14px;flex-wrap:wrap}

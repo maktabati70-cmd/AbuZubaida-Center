@@ -11,6 +11,7 @@ const S={cat:'dash',hours:0,source:'',tag:'',q:'',page:1,per:30,total:0,ids:new 
 const CF={q:'',region:'',cat:''};
 const TITLE_DEFAULT='مركز أبو زبيدة للتتبع والرصد';
 const DESC={
+ accounts:'ابحث عن أي اسم أو كلمة في مواقع التواصل، مع الحسابات الرسمية للجهات والشخصيات العامة وعدد مرات ذكرها في مواد المركز.',
  focus:'كل ما يخص موضوع التركيز الذي اخترته، الأحدث أولاً. وفي باقي الصفحات تتقدّم هذه المواد على غيرها.',
  settings:'التحديث التلقائي، والفتح من الجوال، ووضع الشاشة الكبيرة.',
  ask:'اسأل سؤالاً عادياً، فيجيبك المركز من الأخبار والدراسات التي رصدها، مع أرقام مصادر كل معلومة.',
@@ -42,8 +43,8 @@ const DESC={
  books:'كتب صدرت خلال آخر سنتين عن الإرهاب والحروب والسياسة والأمن والاستخبارات، مع غلافها وملخصها المترجم ورابطها.',
  health:'حالة كل مصدر في آخر دورة جلب. المصادر التي لا يعمل رابطها تُجلب عبر بحث أخبار Google لنفس الموقع.'
 };
-const CODES={focus:'FOCUS / PRIORITY',research:'SEARCH / CENTERS',settings:'SYSTEM / SETTINGS',ask:'QUERY / ASK',sanctions:'DESIGNATIONS / SANCTIONS',cases:'CASE FILES',archive:'EVIDENCE / ARCHIVE',official:'SEC-11 / OFFICIAL',map:'GEO / LIVE-MAP',alerts:'EARLY WARNING / ALERTS',bot:'RELAY / TELEGRAM-BOT',writer:'STUDIO / WRITER',qual:'CRITICAL / EVENTS',dash:'COMMAND / OVERVIEW',all:'ALL-SOURCES',world:'SEC-01 / GLOBAL',arab:'SEC-02 / ARAB',think_global:'SEC-03 / THINK-TANKS',think_arab:'SEC-04 / ARAB-RESEARCH',terror:'SEC-05 / COUNTER-TERRORISM',war:'SEC-06 / CONFLICT',economy:'SEC-07 / ECONOMY',tweets:'SEC-08 / TELEGRAM',keywords:'SEC-09 / WATCHLIST',intel:'SEC-10 / SECURITY-INTEL',countries:'GEO / COUNTRIES',books:'LIBRARY / BOOKS',centers:'DIRECTORY / CENTERS',saved:'ARCHIVE / SAVED',health:'SYSTEM / SOURCES'};
-const EXTRA={focus:'التركيز',research:'البحث في مواد المراكز',settings:'الإعدادات',ask:'اسأل المركز',sanctions:'العقوبات والتصنيفات',cases:'ملفات القضايا',archive:'الأرشيف والعناوين المعدّلة',map:'الخريطة التفاعلية',alerts:'الإنذار المبكر',bot:'بوت تيليغرام',writer:'كاتب المقالات والدراسات',qual:'أخبار نوعية',dash:'لوحة القيادة',all:'كل الأخبار',countries:'الدول',books:'مكتبة الكتب',centers:'دليل المراكز',saved:'المحفوظات',health:'صحة المصادر والترجمة'};
+const CODES={accounts:'OSINT / ACCOUNTS',focus:'FOCUS / PRIORITY',research:'SEARCH / CENTERS',settings:'SYSTEM / SETTINGS',ask:'QUERY / ASK',sanctions:'DESIGNATIONS / SANCTIONS',cases:'CASE FILES',archive:'EVIDENCE / ARCHIVE',official:'SEC-11 / OFFICIAL',map:'GEO / LIVE-MAP',alerts:'EARLY WARNING / ALERTS',bot:'RELAY / TELEGRAM-BOT',writer:'STUDIO / WRITER',qual:'CRITICAL / EVENTS',dash:'COMMAND / OVERVIEW',all:'ALL-SOURCES',world:'SEC-01 / GLOBAL',arab:'SEC-02 / ARAB',think_global:'SEC-03 / THINK-TANKS',think_arab:'SEC-04 / ARAB-RESEARCH',terror:'SEC-05 / COUNTER-TERRORISM',war:'SEC-06 / CONFLICT',economy:'SEC-07 / ECONOMY',tweets:'SEC-08 / TELEGRAM',keywords:'SEC-09 / WATCHLIST',intel:'SEC-10 / SECURITY-INTEL',countries:'GEO / COUNTRIES',books:'LIBRARY / BOOKS',centers:'DIRECTORY / CENTERS',saved:'ARCHIVE / SAVED',health:'SYSTEM / SOURCES'};
+const EXTRA={accounts:'البحث في مواقع التواصل',focus:'التركيز',research:'البحث في مواد المراكز',settings:'الإعدادات',ask:'اسأل المركز',sanctions:'العقوبات والتصنيفات',cases:'ملفات القضايا',archive:'الأرشيف والعناوين المعدّلة',map:'الخريطة التفاعلية',alerts:'الإنذار المبكر',bot:'بوت تيليغرام',writer:'كاتب المقالات والدراسات',qual:'أخبار نوعية',dash:'لوحة القيادة',all:'كل الأخبار',countries:'الدول',books:'مكتبة الكتب',centers:'دليل المراكز',saved:'المحفوظات',health:'صحة المصادر والترجمة'};
 const P={
  radar:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.4-6.4"/>',
  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -79,7 +80,7 @@ const P={
  pdf:'<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 16h4"/>',
  swap:'<path d="M7 7h12l-3-3M17 17H5l3 3"/>'
 };
-const CICON={focus:'target',research:'centers',settings:'gear',ask:'search',sanctions:'shield',cases:'centers',archive:'bookmark',official:'columns',map:'globe',alerts:'bell',bot:'send',writer:'pen',qual:'bolt',dash:'radar',all:'grid',world:'globe',arab:'news',think_global:'columns',think_arab:'building',terror:'shield',war:'target',economy:'chart',tweets:'send',keywords:'search',intel:'lock',countries:'flag',country:'flag',books:'book',centers:'centers',saved:'bookmark',health:'pulse'};
+const CICON={accounts:'search',focus:'target',research:'centers',settings:'gear',ask:'search',sanctions:'shield',cases:'centers',archive:'bookmark',official:'columns',map:'globe',alerts:'bell',bot:'send',writer:'pen',qual:'bolt',dash:'radar',all:'grid',world:'globe',arab:'news',think_global:'columns',think_arab:'building',terror:'shield',war:'target',economy:'chart',tweets:'send',keywords:'search',intel:'lock',countries:'flag',country:'flag',books:'book',centers:'centers',saved:'bookmark',health:'pulse'};
 const ico=(n)=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]||''}</svg>`;
 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -157,7 +158,7 @@ function card(it,lead){
 function emptyHtml(){
  if(META&&META.categories.every(c=>!c.total))return'<div class="empty"><b>يجري الجلب الأول من المصادر</b>ستظهر العناصر هنا خلال دقائق، وتُترجم تباعاً.</div>';
  if(S.cat==='keywords'&&!META?.keywords.length)return'<div class="empty"><b>لا توجد كلمات مراقَبة بعد</b>أضف كلمة في الحقل أعلاه ليبدأ المركز برصدها.</div>';
- if(S.cat==='center')return'<div class="empty"><b>لا توجد مواد لهذا المركز حالياً</b>اضغط الزر لجلب مواده المنشورة خلال آخر 3 أشهر.<div class="dlgacts" style="justify-content:center"><button class="ibtn primary" data-bfone="'+esc(S.center)+'">جلب مواد هذا المركز</button></div></div>';
+ if(S.cat==='center')return'<div class="empty"><b>لا توجد مواد لهذا المركز حالياً</b>اضغط «جلب مواد آخر 3 أشهر» في أعلى الصفحة.</div>';
  return'<div class="empty"><b>لا توجد نتائج لهذه المرشحات</b>وسّع المدة الزمنية، أو اختر كل المصادر، أو امسح البحث.</div>'}
 
 /* البيانات الوصفية */
@@ -178,7 +179,7 @@ function navi(key,name,color,count,ratio){if(phoneOff(key))return'';return `<but
 function renderNav(){
  const sum=META.categories.reduce((a,c)=>a+c.day,0);
  const max=Math.max(1,...META.categories.map(c=>c.day));
- let h='<div class="navgrp">COMMAND</div>'+navi('dash','لوحة القيادة','var(--acc)','')+navi('qual','أخبار نوعية','var(--red)',QSTATS?QSTATS.total:'')+navi('alerts','الإنذار المبكر','#F59E0B',ALN||'')+navi('map','الخريطة التفاعلية','var(--acc)','')+navi('ask','اسأل المركز','var(--acc)','')+(FOCUS.on?navi('focus','التركيز: '+FOCUS.terms.join('، '),'var(--gold)',FOCUS.day||''):'')+navi('all','كل الأخبار','var(--acc)',sum);
+ let h='<div class="navgrp">COMMAND</div>'+navi('dash','لوحة القيادة','var(--acc)','')+navi('qual','أخبار نوعية','var(--red)',QSTATS?QSTATS.total:'')+navi('alerts','الإنذار المبكر','#F59E0B',ALN||'')+navi('map','الخريطة التفاعلية','var(--acc)','')+navi('ask','اسأل المركز','var(--acc)','')+navi('accounts','البحث في مواقع التواصل','var(--acc)','')+(FOCUS.on?navi('focus','التركيز: '+FOCUS.terms.join('، '),'var(--gold)',FOCUS.day||''):'')+navi('all','كل الأخبار','var(--acc)',sum);
  h+='<div class="navgrp">SECTIONS / الأقسام</div>';
  META.categories.forEach(c=>h+=navi(c.key,c.name,c.color,c.day,c.key==='tweets'||c.key==='keywords'?null:c.day/max));
  h+='<div class="navgrp">TOOLS / الأدوات</div>'+navi('centers','دليل المراكز','var(--acc)',CENTERS.length||'')+navi('countries','الدول','var(--acc)',CTY.length||'')+navi('books','مكتبة الكتب','var(--gold)',BOOKS_N||'')+navi('writer','كاتب المقالات','var(--acc)','')+navi('bot','بوت تيليغرام','#38BDF8',BOTON?'يعمل':'')+navi('sanctions','العقوبات والتصنيفات','#E11D48',META.sanc_new||'')+navi('cases','ملفات القضايا','var(--gold)','')+navi('archive','الأرشيف','var(--acc)','')+navi('saved','المحفوظات','var(--gold)',savedList().length||'')+navi('settings','الإعدادات','var(--muted)','')+navi('health','صحة المصادر والترجمة',META.health.fail||META.tr_stats.down?'var(--red)':'var(--green)',META.health.fail?META.health.fail+' متعطل':'');
@@ -241,16 +242,16 @@ let SAVT;addEventListener('scroll',()=>{clearTimeout(SAVT);SAVT=setTimeout(saveL
 function setView(cat){
  closeDrawer();if(phoneOff(cat))cat='dash';
  if(!HNAV&&LASTV&&(LASTV.cat!==cat||cat==='center'||cat==='country')){HIST.push({...LASTV,y:window.scrollY});if(HIST.length>40)HIST.shift()}
- LASTV={cat,center:cat==='center'?S.center:'',country:cat==='country'?S.country:''};setTimeout(saveLast,0);if(cat==='centers')setTimeout(bfPoll,300);
+ LASTV={cat,center:cat==='center'?S.center:'',country:cat==='country'?S.country:''};setTimeout(saveLast,0);if(cat==='center')setTimeout(bfPoll,300);
  NAVAC.abort();NAVAC=new AbortController();
  if(!QSETTING){QALL=false;if(S.q||$('#q').value){S.q='';$('#q').value='';Object.values(QLOCAL).forEach(sel=>{const el=$(sel);if(el&&el.value){el.value='';el.dispatchEvent(new Event('input'))}})}}
  S.cat=cat;S.source='';S.tag='';S.page=1;if(cat!=='center')S.center='';if(cat!=='country')S.country='';
  $('#title').textContent=EXTRA[cat]||CAT[cat]?.name||'';
  $('#desc').textContent=DESC[cat]||'';$('#pcode').textContent=CODES[cat]||'';
- const feedViews=!['dash','tweets','centers','countries','books','writer','bot','map','alerts','ask','sanctions','cases','archive','settings'].includes(cat);
+ const feedViews=!['accounts','dash','tweets','centers','countries','books','writer','bot','map','alerts','ask','sanctions','cases','archive','settings'].includes(cat);
  $('#mapview').hidden=cat!=='map';$('#alertsview').hidden=cat!=='alerts';
  $('#setview').hidden=cat!=='settings';
- $('#askview').hidden=cat!=='ask';$('#sancview').hidden=cat!=='sanctions';$('#casesview').hidden=cat!=='cases';$('#archview').hidden=cat!=='archive';
+ $('#askview').hidden=cat!=='ask';$('#accview').hidden=cat!=='accounts';$('#sancview').hidden=cat!=='sanctions';$('#casesview').hidden=cat!=='cases';$('#archview').hidden=cat!=='archive';
  $('#writerview').hidden=cat!=='writer';
  $('#botview').hidden=cat!=='bot';
  $('#pagehead').hidden=cat==='center'||cat==='country';
@@ -913,7 +914,8 @@ function renderCenterHead(){
  $('#centerhead').innerHTML=`<button class="back" data-cat="centers">${ico('arrow')}كل المراكز</button>
   <div class="box chero" style="--c:${col}"><span class="mono big" style="--c:${col}">${esc(mono(c.name))}${c.site?`<img src="/icon/${esc(c.site.split('/')[0])}" alt="" onerror="this.remove()">`:''}</span>
    <div class="grow"><h1>${esc(c.name)}</h1><div class="cmeta">${c.region?`<span class="pill">${esc(c.region)}</span>`:''}<span>${esc(CAT[c.cat]?.name||'')}</span>${c.site?`<a href="https://${esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a>`:''}${c.last?`<span>آخر نشر ${ago(c.last)}</span>`:''}</div></div>
-   <div class="num"><b>${c.count}</b><span>مادة خلال الشهر</span></div></div>
+   <div class="num"><b>${c.count}</b><span>مادة</span></div></div>
+  <div class="cfrow bfrow"><button class="ibtn primary" data-bfone="${esc(c.name)}" type="button">جلب مواد آخر 3 أشهر</button><span class="count" id="bfstat"></span></div>
   ${c.tags.length?`<div class="box ctopics"><div class="tags" style="padding:0"><span class="clbl">مواضيع المركز:</span>
    <button class="tag${!S.tag?' on':''}" data-ctag="">كل المواضيع</button>
    ${c.tags.map(t=>`<button class="tag${S.tag===t.tag?' on':''}" data-ctag="${esc(t.tag)}">${esc(t.tag)} <em>${t.count}</em></button>`).join('')}</div></div>`:''}`}
@@ -1115,7 +1117,7 @@ document.addEventListener('click',e=>{
  if(ds.blang!==undefined){BF.lang=ds.blang;document.querySelectorAll('#blang button').forEach(b=>b.classList.toggle('on',b===t));return loadBooks()}
  if(ds.book)return openBook(ds.book);
  if(ds.booktr)return translateBook(ds.booktr);
- if(ds.tag){$('#dlg').open&&$('#dlg').close();if(['saved','health','centers','dash','tweets','countries','books','writer','bot','map','alerts','ask','sanctions','cases','archive','settings'].includes(S.cat))setView('all');S.tag=ds.tag;renderActiveTag();if(S.cat==='center')renderCenterHead();if(S.cat==='country')renderCountryHead();if(META)renderTags();load(true);return}
+ if(ds.tag){$('#dlg').open&&$('#dlg').close();if(['accounts','saved','health','centers','dash','tweets','countries','books','writer','bot','map','alerts','ask','sanctions','cases','archive','settings'].includes(S.cat))setView('all');S.tag=ds.tag;renderActiveTag();if(S.cat==='center')renderCenterHead();if(S.cat==='country')renderCountryHead();if(META)renderTags();load(true);return}
  if(ds.hours!==undefined){S.hours=+ds.hours;document.querySelectorAll('#hours button').forEach(b=>b.classList.toggle('on',b===t));if(S.cat!=='saved')load(true);return}
  if(ds.cregion!==undefined){CF.region=ds.cregion;document.querySelectorAll('#cregion button').forEach(b=>b.classList.toggle('on',b===t));CMP=1;searchCenterItems();return renderCenterGrid()}
  if(ds.ccat!==undefined){CF.cat=ds.ccat;document.querySelectorAll('#ccat button').forEach(b=>b.classList.toggle('on',b===t));CMP=1;searchCenterItems();return renderCenterGrid()}
@@ -1296,13 +1298,39 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-pdfview]')
 
 /* زر جلب أرشيف المراكز لآخر 3 أشهر */
 let BFT=null;
-function bfShow(d){const b=$('#bfbtn'),st=$('#bfstat');if(!b)return;
- b.disabled=!!d.running;b.textContent=d.running?'جارٍ الجلب…':'جلب مواد المراكز لآخر 3 أشهر';
- st.textContent=d.running?`${d.done} من ${d.total} مركزاً، أُضيفت ${d.added} مادة`:(d.total?`اكتمل: أُضيفت ${d.added} مادة`:'')}
+function bfShow(d){const b=$('#centerhead [data-bfone]'),st=$('#bfstat');if(!b||!st)return;
+ if((d.names||[]).length&&!d.names.includes(S.center)){d={running:false,total:0}}
+ b.disabled=!!d.running;b.textContent=d.running?'جارٍ الجلب…':'جلب مواد آخر 3 أشهر';
+ st.textContent=d.running?'يجري جلب مواد المركز، قد يستغرق دقيقة أو أكثر…':(d.total?`اكتمل: أُضيفت ${d.added} مادة`:'')}
 async function bfPoll(){clearTimeout(BFT);try{const d=await api('/api/centers/backfill');bfShow(d);
- if(d.running)BFT=setTimeout(bfPoll,3000);else if(d.total&&S.cat==='centers')loadCenters().then(renderCenters).catch(()=>{});
- else if(d.total&&S.cat==='center')load(true)}catch(e){}}
+ if(d.running)BFT=setTimeout(bfPoll,3000);else if(d.total&&S.cat==='center'){load(true);loadCenters().then(()=>{const c=CENTERS.find(x=>x.name===S.center);const n=$('#centerhead .num b');if(c&&n)n.textContent=c.count}).catch(()=>{})}}catch(e){}}
 async function bfStart(name){try{const d=await api('/api/centers/backfill',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(name?{name}:{})});
  bfShow(d);toast(name?'جارٍ جلب مواد المركز…':'بدأ جلب مواد المراكز، قد يستغرق بعض الوقت');BFT=setTimeout(bfPoll,2000)}catch(e){toast('تعذّر البدء')}}
-document.addEventListener('click',e=>{if(e.target.closest('#bfbtn')){bfStart();return}
- const o=e.target.closest('[data-bfone]');if(o){o.disabled=true;o.textContent='جارٍ الجلب…';bfStart(o.dataset.bfone)}});
+document.addEventListener('click',e=>{const o=e.target.closest('[data-bfone]');if(o){o.disabled=true;o.textContent='جارٍ الجلب…';bfStart(o.dataset.bfone)}});
+
+/* الحسابات الرسمية للجهات والشخصيات العامة (ويكي بيانات) */
+const ACC_IC={x:'𝕏',facebook:'f',instagram:'◎',youtube:'▶',telegram:'✈',tiktok:'♪',linkedin:'in',web:'🌐'};
+/* أزرار بحث سريعة: تفتح صفحة البحث في كل منصة بالكلمة المكتوبة */
+const PLAT_SEARCH=[['x','إكس','https://x.com/search?q={q}'],['facebook','فيسبوك','https://www.facebook.com/search/top?q={q}'],
+ ['instagram','إنستغرام','https://www.google.com/search?q=site%3Ainstagram.com+{q}'],['telegram','تيليغرام','https://www.google.com/search?q=site%3At.me+{q}'],
+ ['youtube','يوتيوب','https://www.youtube.com/results?search_query={q}'],['tiktok','تيك توك','https://www.tiktok.com/search?q={q}'],
+ ['linkedin','لينكدإن','https://www.linkedin.com/search/results/all/?keywords={q}']];
+function platLinks(qv){const e=encodeURIComponent(qv);
+ return `<div class="box acccard"><div class="acch"><b>ابحث عن «${esc(qv)}» في المنصات</b></div><div class="acclist">${PLAT_SEARCH.map(([k,n,u])=>`<a class="accl" href="${esc(u.replace('{q}',e))}" target="_blank" rel="noopener"><i>${ACC_IC[k]}</i><span>${n}</span><bdi>بحث</bdi></a>`).join('')}</div></div>`}
+async function accSearch(){const qv=$('#accq').value.trim();if(qv.length<2){toast('اكتب كلمة من حرفين على الأقل');return}
+ const box=$('#accres');box.innerHTML=platLinks(qv)+'<div class="spinner">جارٍ البحث عن الحسابات الرسمية…</div>';
+ try{const d=await api('/api/accounts?q='+encodeURIComponent(qv));
+  if(!d.ok){box.innerHTML=platLinks(qv)+`<div class="empty"><b>تعذّر البحث في ويكي بيانات</b>${esc(d.error||'')}</div>`;return}
+  const men=d.mentions?`<div class="accmen">ذُكر «${esc(qv)}» في ${d.mentions} مادة خلال آخر 3 أشهر. <button class="linkbtn" data-accq="${esc(qv)}">اعرضها</button></div>`:'';
+  if(!d.results.length){box.innerHTML=men+platLinks(qv);return}
+  box.innerHTML=men+platLinks(qv)+d.results.map(r=>`<div class="box acccard"><div class="acch"><b>${esc(r.label)}</b>${r.label_en&&r.label_en!==r.label?`<span class="muted">${esc(r.label_en)}</span>`:''}</div>
+   ${r.desc?`<p class="muted">${esc(r.desc)}</p>`:''}
+   ${r.accounts.length?`<div class="acclist">${r.accounts.map(a=>`<a class="accl" href="${esc(a.url)}" target="_blank" rel="noopener"><i>${ACC_IC[a.key]||'•'}</i><span>${esc(a.platform)}</span><bdi dir="ltr">${esc(a.handle)}</bdi></a>`).join('')}</div>`:'<p class="muted">لا توجد حسابات رسمية مسجّلة له.</p>'}
+   <div class="accsrc">${r.wiki?`<a class="muted small" href="${esc(r.wiki)}" target="_blank" rel="noopener">صفحته في ويكيبيديا</a>`:''}<a class="muted small" href="${esc(r.wikidata)}" target="_blank" rel="noopener">المصدر: ويكي بيانات</a></div></div>`).join('')}
+ catch(e){box.innerHTML=platLinks(qv)}}
+$('#accgo').addEventListener('click',accSearch);
+$('#accq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();accSearch()}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-accq]');if(!b)return;const v=b.dataset.accq;$('#q').value=v;S.q=v;setView('all')});
+/* الهاتف: روابط الحسابات تُفتح في تطبيقاتها أو المتصفح */
+document.addEventListener('click',e=>{if(!isAnd()||!window.AndroidBridge||!AndroidBridge.openExternal)return;
+ const a=e.target.closest('#accres a[href^="http"]');if(!a)return;e.preventDefault();AndroidBridge.openExternal(a.href)},true);

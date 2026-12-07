@@ -44,7 +44,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.08"
+VERSION = "2026.12.08.3"
 
 
 def _no_console_window():
@@ -1461,18 +1461,36 @@ NON_ARTICLE_TITLE = re.compile(
 
 
 def is_article_url(url):
+    """هل يبدو الرابط رابط مقال أو دراسة؟ الأقسام والصفحات العامة روابطها قصيرة بلا عنوان مقال."""
     try:
-        path = urlparse(url).path
+        u = urlparse(url)
+        path = unquote(u.path or "")
     except Exception:
+        return True
+    if re.search(r"(^|&)(p|id|nid|article|post)=\d+", u.query or ""):            # روابط مثل ?p=123
         return True
     if re.fullmatch(r"/?([a-z]{2}(-[a-z]{2})?/?)?(index\.\w+)?", path or "", re.I):     # الصفحة الرئيسية
         return False
-    return not NON_ARTICLE_PATH.search(path)
+    if NON_ARTICLE_PATH.search(path):
+        return False
+    if re.search(r"\.(pdf|html?|aspx?|php)$", path, re.I):
+        return True
+    segs = [x for x in path.split("/") if x]
+    if re.search(r"/(19|20)\d\d/\d{1,2}(/|$)", path) or any(re.fullmatch(r"\d{4,}", x) for x in segs):
+        return True                                                    # تاريخ أو رقم مقال في الرابط
+    last = max(segs, key=lambda x: len(re.split(r"[-_]+", x))) if segs else ""
+    return len([w for w in re.split(r"[-_]+", last) if w]) >= 3        # عنوان المقال في الرابط: 3 كلمات فأكثر
+
+
+def title_words(t):
+    return len(re.findall(r"[\w\u0600-\u06FF']+", t or ""))
 
 
 def is_center_noise(title, url):
     """صفحة كاتب أو قسم أو فعالية بدل مقال أو دراسة."""
     if NON_ARTICLE_TITLE.search(title or ""):
+        return True
+    if title_words(title) < 4:              # اسم كاتب أو قسم («Charles Lister»، «Middle East Program»)
         return True
     return bool(url) and not is_gnews(url) and not is_article_url(url)
 
@@ -2391,7 +2409,7 @@ def region_of(f):
 
 
 def clean_center_noise():
-    if kv_get("clean_noise") == "1":
+    if kv_get("clean_noise") == "2":
         return
     ph = ",".join("?" * len(KEEP3M_CATS))
     n = 0
@@ -2399,11 +2417,11 @@ def clean_center_noise():
         if is_center_noise(r["title"], r["link"]):
             x("DELETE FROM items WHERE id=?", (r["id"],))
             n += 1
-    kv_set("clean_noise", "1")
+    kv_set("clean_noise", "2")
     log.info("حُذفت %d صفحة ليست مقالات من مواد المراكز", n)
 
 
-BF_RUN = {"running": False, "done": 0, "total": 0, "added": 0}
+BF_RUN = {"running": False, "done": 0, "total": 0, "added": 0, "names": []}
 BF_LOCK = threading.Lock()
 
 
@@ -2421,7 +2439,7 @@ def run_center_backfill(names=None):
             feeds = [f for f in feeds if cnt.get(f["name_ar"], 0) < 15]
             feeds.sort(key=lambda f: cnt.get(f["name_ar"], 0))
         before = q("SELECT COUNT(*) c FROM items", one=True)["c"]
-        BF_RUN.update(running=True, done=0, total=len(feeds), added=0)
+        BF_RUN.update(running=True, done=0, total=len(feeds), added=0, names=names or [])
         BF_STOP.clear()
         for f in feeds:
             kv_set("bf:" + f["name_ar"], 0)
@@ -2444,6 +2462,101 @@ def api_centers_backfill():
         threading.Thread(target=run_center_backfill, args=(names,), daemon=True).start()
         time.sleep(0.2)
     return jsonify(BF_RUN)
+
+
+# ───────────────────────── الحسابات الرسمية: ويكي بيانات ─────────────────────────
+# الحسابات الموثّقة في ويكي بيانات فقط، وهي مسجّلة للجهات والشخصيات العامة المعروفة
+WD_ACCOUNTS = [
+    ("P2002", "إكس (تويتر)", "x", "https://x.com/{}"),
+    ("P2013", "فيسبوك", "facebook", "https://www.facebook.com/{}"),
+    ("P2003", "إنستغرام", "instagram", "https://www.instagram.com/{}"),
+    ("P2397", "يوتيوب", "youtube", "https://www.youtube.com/channel/{}"),
+    ("P3789", "تيليغرام", "telegram", "https://t.me/{}"),
+    ("P7085", "تيك توك", "tiktok", "https://www.tiktok.com/@{}"),
+    ("P4264", "لينكدإن", "linkedin", "https://www.linkedin.com/company/{}"),
+    ("P856", "الموقع الرسمي", "web", "{}"),
+]
+WD_API = "https://www.wikidata.org/w/api.php"
+
+
+def _wd(params):
+    r = requests.get(WD_API, params={**params, "format": "json"}, headers=HEADERS, timeout=15)
+    r.raise_for_status()
+    return r.json()
+
+
+def wd_accounts(query):
+    ids = []
+    for lang in ("ar", "en"):
+        try:
+            for e in _wd({"action": "wbsearchentities", "search": query, "language": lang, "uselang": "ar",
+                          "limit": 8, "type": "item"}).get("search", []):
+                if e["id"] not in ids:
+                    ids.append(e["id"])
+        except Exception as e:
+            log.info("wikidata search: %s", str(e)[:100])
+    if not ids:
+        return []
+    ents = _wd({"action": "wbgetentities", "ids": "|".join(ids[:12]), "props": "labels|descriptions|claims|sitelinks",
+                "languages": "ar|en"}).get("entities", {})
+    out = []
+    for qid in ids[:12]:
+        e = ents.get(qid) or {}
+        cl = e.get("claims", {})
+        accs = []
+        for pid, pname, key, tpl in WD_ACCOUNTS:
+            for c in cl.get(pid, []):
+                if c.get("rank") == "deprecated":
+                    continue
+                v = ((c.get("mainsnak") or {}).get("datavalue") or {}).get("value")
+                if isinstance(v, str) and v.strip():
+                    v = v.strip()
+                    accs.append({"platform": pname, "key": key, "handle": v if key != "web" else urlparse(v).netloc,
+                                 "url": tpl.format(quote(v, safe="@._-") if key != "web" else v)})
+        sl = e.get("sitelinks", {})
+        wiki = ""
+        for code, host in (("arwiki", "ar"), ("enwiki", "en")):
+            if sl.get(code):
+                wiki = f"https://{host}.wikipedia.org/wiki/" + quote(sl[code]["title"].replace(" ", "_"))
+                break
+        if not accs and not wiki:          # لا حسابات ولا صفحة في ويكيبيديا: ليس جهة أو شخصية معروفة
+            continue
+        lab = e.get("labels", {})
+        des = e.get("descriptions", {})
+        out.append({"id": qid, "label": (lab.get("ar") or lab.get("en") or {}).get("value", qid),
+                    "label_en": (lab.get("en") or {}).get("value", ""),
+                    "desc": (des.get("ar") or des.get("en") or {}).get("value", ""),
+                    "wikidata": f"https://www.wikidata.org/wiki/{qid}", "wiki": wiki, "accounts": accs[:20]})
+    out.sort(key=lambda r: -len(r["accounts"]))
+    return out
+
+
+@app.get("/api/accounts")
+def api_accounts():
+    qs = clean(request.args.get("q", ""))[:80]
+    if len(qs) < 2:
+        return jsonify(ok=False, error="اكتب اسماً من حرفين على الأقل")
+    key = "wdacc:" + hashlib.sha1(qs.lower().encode("utf-8")).hexdigest()
+    cached = kv_get(key)
+    if cached:
+        try:
+            st = json.loads(cached)
+            if now() - st["t"] < 86400:
+                return jsonify(ok=True, results=st["r"], mentions=_mentions(qs))
+        except Exception:
+            pass
+    try:
+        res = wd_accounts(qs)
+    except Exception as e:
+        return jsonify(ok=False, error="تعذّر الاتصال بويكي بيانات، تحقق من الإنترنت")
+    kv_set(key, json.dumps({"t": now(), "r": res}, ensure_ascii=False))
+    return jsonify(ok=True, results=res, mentions=_mentions(qs))
+
+
+def _mentions(qs):
+    """كم مرة ذُكر الاسم في مواد المركز خلال آخر 3 أشهر."""
+    return q("SELECT COUNT(*) c FROM items WHERE published >= ? AND (title_ar LIKE ? OR title LIKE ? OR summary_ar LIKE ?)",
+             (now() - STUDY_DAYS * 86400, f"%{qs}%", f"%{qs}%", f"%{qs}%"), one=True)["c"]
 
 
 @app.get("/api/centers")

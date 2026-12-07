@@ -152,6 +152,14 @@
   </section>
 
   <!-- اسأل المركز -->
+  <section id="accview" hidden>
+    <div class="box askbox">
+      <input id="accq" type="search" placeholder="اكتب أي اسم أو كلمة" maxlength="80" enterkeyhint="search" aria-label="اسم الجهة أو الشخصية">
+      <button class="ibtn primary" id="accgo" style="height:46px;padding:0 22px">ابحث</button>
+    </div>
+    <p class="accnote">اكتب أي اسم أو كلمة: تظهر أزرار البحث عنها في كل منصة، والحسابات الرسمية الموثّقة إن كانت لجهة أو شخصية عامة.</p>
+    <div id="accres"></div>
+  </section>
   <section id="askview" hidden>
     <div class="box askbox">
       <input id="askq" placeholder="اسأل عن أي شيء رصده المركز، مثل: ماذا جرى في درعا هذا الأسبوع؟" maxlength="400">
@@ -282,7 +290,6 @@
   <section id="centersdir" hidden>
     <div class="box cfilters">
       <div class="cfrow"><input id="cq" type="search" placeholder="ابحث عن مركز، أو عن عنوان أو موضوع في مواد المراكز…" aria-label="بحث في المراكز وموادها"><span class="count" id="ccount"></span></div>
-      <div class="cfrow bfrow"><button class="ibtn primary" id="bfbtn" type="button">جلب مواد المراكز لآخر 3 أشهر</button><span class="count" id="bfstat"></span></div>
       <div class="cfrow"><div class="seg" id="cregion"></div></div>
       <div class="cfrow"><div class="seg" id="ccat"></div></div>
     </div>
