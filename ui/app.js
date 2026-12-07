@@ -227,11 +227,21 @@ window.__androidBack=function(){
  if($('#dlg').open){$('#dlg').close();return true}
  if(!$('#wall').hidden){wallStop();return true}
  if($('.chrome').classList.contains('searchopen')){$('.chrome').classList.remove('searchopen');return true}
- if(S.cat==='center'){setView('centers');return true}
- if(S.cat!=='dash'){setView('dash');return true}
+ if(closePdf())return true;
+ if(goBack())return true;
  return false};
+/* سجل التنقل: زر الرجوع يعيدك للصفحة السابقة وموضعك فيها */
+let HIST=[],HNAV=false,LASTV=null;
+function goBack(){const h=HIST.pop();if(!h)return false;
+ HNAV=true;try{if(h.center)S.center=h.center;if(h.country)S.country=h.country;setView(h.cat)}finally{HNAV=false}
+ let n=0;const t=setInterval(()=>{window.scrollTo(0,h.y);if(++n>8||Math.abs(window.scrollY-h.y)<4)clearInterval(t)},150);
+ return true}
+function saveLast(){try{sessionStorage.setItem('rased_last',JSON.stringify({v:LASTV,y:window.scrollY,h:HIST}))}catch(e){}}
+let SAVT;addEventListener('scroll',()=>{clearTimeout(SAVT);SAVT=setTimeout(saveLast,400)},{passive:true});
 function setView(cat){
  closeDrawer();if(phoneOff(cat))cat='dash';
+ if(!HNAV&&LASTV&&(LASTV.cat!==cat||cat==='center'||cat==='country')){HIST.push({...LASTV,y:window.scrollY});if(HIST.length>40)HIST.shift()}
+ LASTV={cat,center:cat==='center'?S.center:'',country:cat==='country'?S.country:''};setTimeout(saveLast,0);
  NAVAC.abort();NAVAC=new AbortController();
  if(!QSETTING){QALL=false;if(S.q||$('#q').value){S.q='';$('#q').value='';Object.values(QLOCAL).forEach(sel=>{const el=$(sel);if(el&&el.value){el.value='';el.dispatchEvent(new Event('input'))}})}}
  S.cat=cat;S.source='';S.tag='';S.page=1;if(cat!=='center')S.center='';if(cat!=='country')S.country='';
@@ -410,7 +420,7 @@ function renderCtyGrid(){
  if(CTYF.region||CTYF.q){$('#ctygrid').innerHTML='<div class="cgrid2">'+l.map(c=>ctyCard(c,max)).join('')+'</div>';return}
  const groups={};l.forEach(c=>(groups[c.region||'أخرى']=groups[c.region||'أخرى']||[]).push(c));
  $('#ctygrid').innerHTML=Object.entries(groups).map(([r,cs])=>`<div class="regionh">${esc(r)}</div><div class="cgrid2">${cs.map(c=>ctyCard(c,max)).join('')}</div>`).join('')}
-function openCountry(name){S.country=name;setView('country')}
+function openCountry(name){S.country=name;setView('country');saveLast()}
 async function renderCountryHead(){
  const name=S.country;document.title=name+' | '+TITLE_DEFAULT;
  $('#countryhead').innerHTML=`<button class="back" data-cat="countries">${ico('arrow')}كل الدول</button><div class="box chero"><span class="spinner">…</span></div>`;
@@ -895,7 +905,7 @@ async function searchCenterItems(more){
   $('#cmatchn').textContent=d.total+' مادة';
   $('#cmatchmore').hidden=CMP*20>=d.total;
  }catch(e){$('#cmatchlist').innerHTML='<div class="empty"><b>تعذّر البحث</b></div>'}}
-function openCenter(name){S.center=name;setView('center')}
+function openCenter(name){S.center=name;setView('center');saveLast()}
 function renderCenterHead(){
  const c=CENTERS.find(x=>x.name===S.center)||{name:S.center,region:'',cat:'',site:'',count:0,tags:[]};
  const col=CAT[c.cat]?.color||'var(--acc)';
@@ -995,7 +1005,7 @@ function renderDlg(){const it=ITEMS.get(CUR.id)||savedList().find(x=>x.id===CUR.
 function renderFull(){
  const box=$('#full');if(!box)return;const d=CUR.full;const id=CUR.id;
  if(!d){box.innerHTML='<div class="spinner">جارٍ جلب النص الكامل وترجمته…</div>';return}
- if(!d.ok){box.innerHTML=`<h4>النص الكامل</h4><p class="err">${esc(d.error)}</p><div class="dlgacts"><a class="ibtn primary" href="/go/${id}" target="_blank" rel="noopener">${ico('link')}فتح المقال في موقعه</a><button class="ibtn" id="retryfull">أعد المحاولة</button></div>`;return}
+ if(!d.ok){box.innerHTML=`<h4>النص الكامل</h4><p class="err">${esc(d.error)}</p><div class="dlgacts">${d.pdf?`<button class="ibtn primary" data-pdfview="${id}">${ico('pdf')}عرض الملف داخل البرنامج</button>`:''}<a class="ibtn${d.pdf?'':' primary'}" href="/go/${id}" target="_blank" rel="noopener">${ico('link')}فتح المقال في موقعه</a><button class="ibtn" id="retryfull">أعد المحاولة</button></div>`;return}
  let host='';try{host=new URL(d.link).hostname}catch(e){}
  const o=CUR.showOrig;const paras=o?(d.orig||d.paragraphs):d.paragraphs;
  box.innerHTML=`<h4>${o?'النص الكامل الأصلي':'النص الكامل مترجماً'}</h4>`
@@ -1204,7 +1214,11 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||['localhost','12
  try{const b=await api('/api/books');BOOKS_N=b.topics.reduce((a,t)=>a+t.count,0)}catch(e){}
  try{await loadFocus()}catch(e){}
  try{await loadMeta()}catch(e){}
- setView('dash');loadTicker().catch(()=>{});
+ let last=null;try{last=JSON.parse(sessionStorage.getItem('rased_last')||'null')}catch(e){}
+ if(last&&last.v&&!phoneOff(last.v.cat)){HIST=last.h||[];HNAV=true;try{if(last.v.center)S.center=last.v.center;if(last.v.country)S.country=last.v.country;setView(last.v.cat)}finally{HNAV=false}
+  let n=0;const t=setInterval(()=>{window.scrollTo(0,last.y||0);if(++n>10)clearInterval(t)},200)}
+ else setView('dash');
+ loadTicker().catch(()=>{});
  setInterval(poll,45000);
  setInterval(()=>{if(S.cat==='tweets'){tgNext();if(TG_LAST&&Date.now()/1000>TG_LAST+TG_INT+15&&Date.now()-TG_LOADED>20000)loadTgBoard()}},1000);
  setInterval(()=>document.querySelectorAll('#feed time').forEach(t=>{const it=ITEMS.get(t.closest('[data-id]')?.dataset.id);if(it)t.textContent=ago(it.published)}),60000);
@@ -1251,8 +1265,31 @@ document.addEventListener('click',async e=>{
  const id=a.getAttribute('href').slice(4);
  toast('جارٍ فتح المصدر…');
  try{const d=await api('/api/resolve/'+encodeURIComponent(id));
+  if(d.pdf){openPdf(id);return}
   if(d.link)AndroidBridge.openExternal(d.link);
   if(d.found===false)toast('لم يُعثر على رابط المقال، فُتحت نتائج البحث عنه')}
  catch(err){toast('تعذّر فتح المصدر، تحقق من الاتصال')}
  finally{delete a.dataset.busy}
 },true);
+
+/* الهاتف: حفظ PDF دون مغادرة التطبيق، في صفحة طباعة بيضاء مستقلة */
+document.addEventListener('click',async e=>{
+ if(!isAnd()||!window.AndroidBridge||!AndroidBridge.printHtml)return;
+ const a=e.target.closest('a[href^="/print/"]');if(!a)return;
+ e.preventDefault();e.stopPropagation();
+ if(a.dataset.busy)return;a.dataset.busy='1';toast('جارٍ تجهيز ملف PDF…');
+ try{const r=await fetch(a.getAttribute('href'));let h=await r.text();
+  h=h.replace(/<script>addEventListener\('load'[\s\S]*?<\/script>/,'');
+  const t=(h.match(/<title>([^<]*)<\/title>/)||[])[1]||'مركز أبو زبيدة';
+  AndroidBridge.printHtml(h,t.replace(/&amp;/g,'&'))}
+ catch(err){toast('تعذّر تجهيز الملف')}
+ finally{delete a.dataset.busy}
+},true);
+
+/* عارض PDF داخل البرنامج */
+function openPdf(id){$('#pdfov')?.remove();
+ const dlg=$('#dlg'),reopen=dlg.open;if(reopen)dlg.close();     // النافذة المنبثقة تعلو كل شيء، فنغلقها ونعيدها بعد إغلاق العارض
+ const ov=document.createElement('div');ov.id='pdfov';ov.className='pdfov';ov.dataset.reopen=reopen?'1':'';
+ ov.innerHTML=`<iframe src="/pdfview/${encodeURIComponent(id)}" title="ملف PDF"></iframe>`;document.body.appendChild(ov)}
+function closePdf(){const ov=$('#pdfov');if(!ov)return false;const re=ov.dataset.reopen;ov.remove();if(re){try{$('#dlg').showModal()}catch(e){}}return true}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-pdfview]');if(b){e.preventDefault();openPdf(b.dataset.pdfview)}});

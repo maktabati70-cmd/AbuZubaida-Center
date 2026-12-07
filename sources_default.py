@@ -259,7 +259,32 @@ DEFAULT_FEEDS += [
     F("مركز PIR للدراسات السياسية", "think_global", "", "pircenter.org"),
     F("معهد الدراسات الشرقية - الأكاديمية الروسية", "think_global", "", "ivran.ru"),
 ]
-SOURCES_VERSION = 10
+# مراكز مشهورة أُضيفت في ديسمبر 2026 (تُجلب موادها عبر البحث في موقع كل مركز)
+DEFAULT_FEEDS += [
+    F("مؤسسة هيريتيج (أمريكا)", "think_global", "", "heritage.org"),
+    F("معهد أمريكان إنتربرايز AEI (أمريكا)", "think_global", "", "aei.org"),
+    F("معهد هدسون (أمريكا)", "think_global", "", "hudson.org"),
+    F("مركز الأمن الأمريكي الجديد CNAS (أمريكا)", "think_global", "", "cnas.org"),
+    F("مؤسسة هوفر - ستانفورد (أمريكا)", "think_global", "", "hoover.org"),
+    F("معهد كوينسي للحكم المسؤول (أمريكا)", "think_global", "", "quincyinst.org"),
+    F("نيو أمريكا (أمريكا)", "think_global", "", "newamerica.org"),
+    F("صندوق مارشال الألماني GMF", "think_global", "", "gmfus.org"),
+    F("معهد لوي (أستراليا)", "think_global", "", "lowyinstitute.org"),
+    F("المعهد الألماني للشؤون الدولية والأمنية SWP (ألمانيا)", "think_global", "", "swp-berlin.org"),
+    F("معهد الدراسات السياسية الدولية ISPI (إيطاليا)", "think_global", "", "ispionline.it"),
+    F("معهد دول الخليج العربية في واشنطن AGSIW", "think_global", "", "agsiw.org"),
+    F("المركز العربي واشنطن دي سي", "think_global", "", "arabcenterdc.org"),
+    F("معهد دراسات الأمن القومي INSS (إسرائيل)", "think_global", "", "inss.org.il"),
+    F("معهد الحرب الحديثة - ويست بوينت", "war", "", "mwi.westpoint.edu"),
+    F("مركز هداية الدولي لمكافحة التطرف العنيف (الإمارات)", "terror", "", "hedayah.com"),
+    F("المركز المصري للفكر والدراسات الاستراتيجية (مصر)", "think_arab", "", "ecss.com.eg", "ar"),
+    F("مركز الحوار السوري (سوريا)", "think_arab", "", "sydialogue.org", "ar"),
+    F("مركز السياسات وبحوث العمليات OPC (سوريا)", "think_arab", "", "opc.center", "ar"),
+    F("مركز البيان للدراسات والتخطيط (العراق)", "think_arab", "", "bayancenter.org", "ar"),
+    F("مركز الدراسات الاستراتيجية - الجامعة الأردنية", "think_arab", "", "jcss.org", "ar"),
+]
+
+SOURCES_VERSION = 11
 
 # قنوات تيليغرام العامة (تعمل مجاناً بلا مفتاح). أضف أو احذف من الصفحة مباشرة.
 DEFAULT_TG_CHANNELS = [

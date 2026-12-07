@@ -5,3 +5,4 @@ deep-translator
 curl_cffi
 trafilatura
 pywebview
+pypdf

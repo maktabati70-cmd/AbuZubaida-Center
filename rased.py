@@ -44,7 +44,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urlparse
 
-VERSION = "2026.12.07.1"
+VERSION = "2026.12.07.3"
 
 
 def _no_console_window():
@@ -112,6 +112,10 @@ try:
     from deep_translator import GoogleTranslator
 except ImportError:
     GoogleTranslator = None
+try:                                   # اختياري: استخراج نص المقالات المنشورة كملفات PDF (pip install pypdf)
+    from pypdf import PdfReader
+except Exception:
+    PdfReader = None
 try:                                   # اختياري: يتجاوز حماية كثير من المواقع (pip install curl_cffi)
     from curl_cffi import requests as cffi_requests
 except ImportError:
@@ -673,6 +677,11 @@ def phone_removed():
 def phone_filter(data):
     """على الهاتف: يُبقي المصادر المختارة غير المعطلة، ويلغي قنوات تيليغرام."""
     gone = phone_removed()
+    if gone and kv_get("phone_centers_back") != "1":      # إعادة المراكز التي حُذفت سابقاً
+        cnames = {f["name_ar"] for f in data.get("feeds", []) if f["cat"] in CENTER_CATS}
+        gone -= cnames
+        kv_set("phone_removed", json.dumps(sorted(gone), ensure_ascii=False))
+        kv_set("phone_centers_back", "1")
     data["feeds"] = [f for f in data.get("feeds", [])
                      if (f["name_ar"] in PHONE_KEEP or f["cat"] in CENTER_CATS) and f["name_ar"] not in gone]
     data["telegram_channels"] = []
@@ -699,7 +708,10 @@ def phone_prune(feeds):
     if not tried or sum(r["ok"] for r in tried) < len(tried) * 0.3:
         return                         # الإنترنت مقطوع أو ضعيف: لا نحكم على المصادر الآن
     gone = phone_removed()
+    centers = {f["name_ar"] for f in feeds if f["cat"] in CENTER_CATS}
     for r in tried:
+        if r["name"] in centers:       # المراكز لا تُحذف: إن تعطّلت خلاصتها تُجلب موادها عبر البحث في موقعها
+            continue
         key = "phfail:" + r["name"]
         if r["ok"]:
             kv_set(key, 0)
@@ -4768,13 +4780,79 @@ def go(iid):
     return redirect(link, code=302)
 
 
+@app.get("/pdf/<iid>")
+def pdf_file(iid):
+    """ملف PDF للمقال عبر البرنامج، ليُعرض داخل التطبيق."""
+    row = q("SELECT id, link, title, source FROM items WHERE id=?", (iid,), one=True)
+    if not row:
+        return Response(status=404)
+    link = resolve_item(row, deep=True)
+    try:
+        data = fetch_pdf_bytes(link)
+    except Exception:
+        data = None
+    if not data:
+        return Response("تعذّر تنزيل الملف", status=502)
+    return Response(data, mimetype="application/pdf", headers={"Cache-Control": "max-age=3600"})
+
+
+PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174"
+
+
+@app.get("/pdfview/<iid>")
+def pdf_view(iid):
+    """عارض PDF داخل البرنامج (مكتبة pdf.js): صفحات بعرض الشاشة مع تكبير وتصغير."""
+    row = q("SELECT title_ar, title FROM items WHERE id=?", (iid,), one=True)
+    if not row:
+        return Response(status=404)
+    t = html.escape(row["title_ar"] or row["title"] or "")
+    page = f"""<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{t}</title>
+<style>
+html,body{{margin:0;background:#2a2f36;color:#eee;font:14px system-ui,sans-serif}}
+.bar{{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;padding:8px 10px;background:#15181c}}
+.bar b{{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+.bar button{{min-width:40px;height:36px;border:1px solid #444;border-radius:8px;background:#22272e;color:#eee;font-size:16px}}
+#wrap{{overflow:auto;-webkit-overflow-scrolling:touch}}
+#pages{{display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 0 40px}}
+canvas{{background:#fff;box-shadow:0 1px 4px #0006;display:block}}
+#msg{{padding:40px 20px;text-align:center;color:#ccc}}
+</style></head><body>
+<div class="bar"><button id="cl" aria-label="إغلاق">✕</button><b>{t}</b><span id="pn"></span><button id="zo" aria-label="تصغير">−</button><button id="zi" aria-label="تكبير">+</button></div>
+<div id="wrap"><div id="msg">جارٍ تحميل الملف…</div><div id="pages"></div></div>
+<script src="{PDFJS}/pdf.min.js"></script>
+<script>
+document.getElementById('cl').onclick=()=>{{try{{if(parent!==window&&parent.closePdf){{parent.closePdf();return}}}}catch(e){{}}history.back()}};
+(async()=>{{
+ const msg=document.getElementById('msg'),box=document.getElementById('pages');
+ if(!window.pdfjsLib){{msg.textContent='تعذّر تحميل عارض الملفات، تحقق من الاتصال بالإنترنت.';return}}
+ pdfjsLib.GlobalWorkerOptions.workerSrc='{PDFJS}/pdf.worker.min.js';
+ let pdf;try{{pdf=await pdfjsLib.getDocument({{url:'/pdf/{iid}'}}).promise}}catch(e){{msg.textContent='تعذّر فتح الملف من موقعه.';return}}
+ msg.remove();document.getElementById('pn').textContent=pdf.numPages+' صفحة';
+ let zoom=1;const dpr=Math.min(window.devicePixelRatio||1,2);const done=new Map();
+ const cv=[];for(let i=1;i<=pdf.numPages;i++){{const c=document.createElement('canvas');c.dataset.p=i;box.appendChild(c);cv.push(c)}}
+ const first=await pdf.getPage(1);const vp0=first.getViewport({{scale:1}});
+ function size(){{const w=Math.min(window.innerWidth-16,900)*zoom;cv.forEach(c=>{{c.style.width=w+'px';c.style.height=(w*vp0.height/vp0.width)+'px'}})}}
+ async function draw(c){{const i=+c.dataset.p;if(done.get(i)===zoom)return;done.set(i,zoom);
+  const pg=await pdf.getPage(i);const w=parseFloat(c.style.width);const vp=pg.getViewport({{scale:w/pg.getViewport({{scale:1}}).width*dpr}});
+  c.width=vp.width;c.height=vp.height;c.style.height=(vp.height/dpr)+'px';await pg.render({{canvasContext:c.getContext('2d'),canvas:c,viewport:vp}}).promise}}
+ const io=new IntersectionObserver(es=>es.forEach(e=>{{if(e.isIntersecting)draw(e.target)}}),{{rootMargin:'600px'}});
+ size();cv.forEach(c=>io.observe(c));
+ function rezoom(z){{zoom=Math.max(.6,Math.min(3,z));size();cv.forEach(c=>{{io.unobserve(c);io.observe(c)}})}}
+ document.getElementById('zi').onclick=()=>rezoom(zoom+.25);document.getElementById('zo').onclick=()=>rezoom(zoom-.25);
+}})();
+</script></body></html>"""
+    return Response(page, mimetype="text/html; charset=utf-8")
+
+
 @app.get("/api/resolve/<iid>")
 def api_resolve(iid):
     row = q("SELECT id, link, title, source FROM items WHERE id=?", (iid,), one=True)
     if not row:
         return jsonify(ok=False), 404
     link = resolve_item(row, deep=True)
-    return jsonify(ok=True, link=search_page(row) if is_gnews(link) else link, found=not is_gnews(link))
+    return jsonify(ok=True, link=search_page(row) if is_gnews(link) else link, found=not is_gnews(link),
+                   pdf=looks_pdf(link))
 
 
 def reset_providers():
@@ -4782,6 +4860,61 @@ def reset_providers():
     for pv in PROV.values():
         pv["off_until"] = 0
         pv["streak"] = 0
+
+
+# ───────────────────────── المقالات المنشورة كملفات PDF ─────────────────────────
+PDF_MAX = 30 * 1024 * 1024
+PDF_CACHE = {}                          # آخر الملفات المجلوبة: {الرابط: بيانات الملف}
+
+
+def looks_pdf(url):
+    return urlparse(url or "").path.lower().endswith(".pdf")
+
+
+def fetch_pdf_bytes(url):
+    """يجلب الملف ويعيده إن كان PDF فعلاً، وإلا None."""
+    if url in PDF_CACHE:
+        return PDF_CACHE[url]
+    r = requests.get(url, headers=BROWSER_HEADERS, timeout=40, stream=True, allow_redirects=True)
+    if r.status_code != 200:
+        return None
+    buf = bytearray()
+    for chunk in r.iter_content(65536):
+        buf += chunk
+        if len(buf) > PDF_MAX:
+            raise ValueError("الملف أكبر من 30 ميغابايت")
+        if len(buf) >= 1024 and not bytes(buf[:1024]).lstrip().startswith(b"%PDF"):
+            return None
+    data = bytes(buf)
+    if not data.lstrip().startswith(b"%PDF"):
+        return None
+    if len(PDF_CACHE) >= 3:
+        PDF_CACHE.pop(next(iter(PDF_CACHE)))
+    PDF_CACHE[url] = data
+    return data
+
+
+def pdf_paragraphs(data, max_pages=40):
+    """نص الملف مقسّماً إلى فقرات، لترجمته وعرضه مثل أي مقال."""
+    if PdfReader is None:
+        return []
+    paras = []
+    for page in PdfReader(io.BytesIO(data)).pages[:max_pages]:
+        try:
+            t = page.extract_text() or ""
+        except Exception:
+            continue
+        for block in re.split(r"\n\s*\n", t):
+            b = re.sub(r"(\w)-\n(\w)", r"\1\2", block)
+            b = re.sub(r"\s*\n\s*", " ", b).strip()
+            while len(b) > 900:                      # تقسيم الكتل الطويلة عند نهاية جملة
+                cut = max(b.rfind(". ", 0, 900), b.rfind("۔ ", 0, 900), b.rfind("، ", 0, 900))
+                cut = cut + 1 if cut > 300 else 900
+                paras.append(b[:cut].strip())
+                b = b[cut:].strip()
+            if len(b) > 40:
+                paras.append(b)
+    return paras[:300]
 
 
 def get_article(row, force=False):
@@ -4798,9 +4931,25 @@ def get_article(row, force=False):
     ok_key = "orig:" + hashlib.sha1(link.encode("utf-8")).hexdigest()
     stored = kv_get(ok_key)
     paras, via, why = [], "", ""
+    is_pdf = looks_pdf(link)
     if stored:
         st = json.loads(stored)
         paras, via = st["o"], st.get("via", "")
+    elif is_pdf:                                      # المقال ملف PDF: نستخرج نصه إن أمكن
+        try:
+            data = fetch_pdf_bytes(link)
+            if data:
+                paras = pdf_paragraphs(data)
+                via = "ملف PDF"
+                if not paras:
+                    why = "المقال ملف PDF"
+            else:
+                why = "تعذّر تنزيل ملف المقال"
+        except Exception as e:
+            why = "تعذّر تنزيل ملف المقال"
+            log.info("pdf fetch failed %s: %s", link, str(e)[:120])
+        if paras:
+            kv_set(ok_key, json.dumps({"o": paras, "via": via}, ensure_ascii=False))
     else:
         if not is_gnews(link):                       # 1) الموقع مباشرة
             try:
@@ -4838,6 +4987,9 @@ def get_article(row, force=False):
         if paras:
             kv_set(ok_key, json.dumps({"o": paras, "via": via}, ensure_ascii=False))
             archive_store(row, link, paras, via, "فتح المقال")
+    if not paras and is_pdf:
+        return {"ok": False, "pdf": True, "link": link,
+                "error": "هذا المقال ملف PDF. اعرضه داخل البرنامج بالزر أدناه."}
     if not paras:
         return {"ok": False, "link": link, "error": (why or "تعذّر استخراج نص المقال") +
                 ". جرّبنا الموقع مباشرة وقارئ Jina وأرشيف الإنترنت دون نتيجة. افتح المقال في موقعه لقراءته."}

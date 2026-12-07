@@ -60,6 +60,7 @@ chaquopy {
             install "feedparser"
             install "requests"
             install "deep-translator"
+            install "pypdf"
         }
     }
 }

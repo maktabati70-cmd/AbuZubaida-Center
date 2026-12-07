@@ -26,6 +26,7 @@ PACKAGES = [
     ("curl_cffi", "curl_cffi", False, "فتح المواقع المحمية"),
     ("trafilatura", "trafilatura", False, "استخراج نص المقالات بدقة"),
     ("webview", "pywebview", False, "فتح المركز في نافذة برنامج مستقلة"),
+    ("pypdf", "pypdf", False, "قراءة المقالات المنشورة كملفات PDF وترجمتها"),
 ]
 
 

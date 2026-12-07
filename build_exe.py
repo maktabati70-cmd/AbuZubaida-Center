@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = "AbuZubaida-Center"
 REQUIRED = ["flask", "feedparser", "requests", "pyinstaller"]
 OPTIONAL = [("deep_translator", "deep-translator"), ("curl_cffi", "curl_cffi"), ("trafilatura", "trafilatura"),
-            ("webview", "pywebview")]
+            ("webview", "pywebview"), ("pypdf", "pypdf")]
 
 
 def say(t=""):
@@ -57,7 +57,7 @@ def main():
             "--name", NAME, "--icon", os.path.join(HERE, "icon.ico"),
             "--distpath", os.path.join(HERE, "dist"), "--workpath", os.path.join(HERE, "build"),
             "--specpath", os.path.join(HERE, "build")]
-    for mod in ("trafilatura", "justext", "htmldate", "courlan", "curl_cffi", "deep_translator", "feedparser",
+    for mod in ("trafilatura", "justext", "htmldate", "courlan", "curl_cffi", "deep_translator", "feedparser", "pypdf",
                 "webview", "clr_loader", "pythonnet"):
         if has(mod):
             args += ["--collect-all", mod]
