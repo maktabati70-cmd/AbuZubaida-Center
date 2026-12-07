@@ -44,7 +44,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urlparse
 
-VERSION = "2026.12.07.3"
+VERSION = "2026.12.07.5"
 
 
 def _no_console_window():
@@ -151,6 +151,7 @@ MAX_ITEMS_PER_FEED = 25
 RETENTION_DAYS = 14          # الأخبار
 STUDY_DAYS = 92              # مراكز البحث والدراسات: 3 أشهر
 LONG_CATS = ("think_global", "think_arab", "terror", "intel")
+KEEP3M_CATS = ("think_global", "think_arab", "terror", "intel", "war")   # كل أقسام دليل المراكز: تُحفظ موادها 3 أشهر
 TG_PER_CHANNEL = 3           # عدد المنشورات المعروضة من كل قناة تيليغرام
 TG_INTERVAL = 120            # تحديث تيليغرام كل دقيقتين
 X_BEARER = os.environ.get("X_BEARER_TOKEN", "").strip()
@@ -1353,7 +1354,7 @@ def parse_time(e):
 
 
 def retention_days(cat):
-    return STUDY_DAYS + 3 if cat in LONG_CATS else RETENTION_DAYS
+    return STUDY_DAYS + 3 if cat in KEEP3M_CATS else RETENTION_DAYS
 
 
 def make_item(e, cat, source, source_ar, lang, kind="article", gnews=False,
@@ -1483,9 +1484,15 @@ def fetch_source(src):
     set_status(name, cat, bool(items), len(items), via, "" if items else (err or "لا توجد عناصر"))
 
 
+BF_STOP = threading.Event()             # أخبار Google أوقفتنا مؤقتاً: نكمل الأرشفة في الجولة التالية
+BF_EVERY = 5 * 86400                    # أرشيف كل مركز يُحدَّث كل 5 أيام (الجديد يأتي من الجلب العادي)
+
+
 def backfill_source(src):
-    """جلب أرشيف آخر 3 أشهر لمراكز البحث والدراسات (مرة يومياً حتى تكتمل التغطية)."""
+    """جلب أرشيف آخر 3 أشهر لمراكز البحث والدراسات، مركزاً مركزاً حتى تكتمل التغطية."""
     name, cat, lang = src["name_ar"], src["cat"], src.get("lang", "en")
+    if BF_STOP.is_set() or now() - int(kv_get("bf:" + name, 0) or 0) < BF_EVERY:
+        return
     items, url = [], src.get("url", "")
     oldest = now() - STUDY_DAYS * 86400
     if url and re.search(r"/feed/?$", url):          # مواقع ووردبريس: صفحات الأرشيف حتى بلوغ 3 أشهر
@@ -1512,10 +1519,13 @@ def backfill_source(src):
                 entries = fetch_rss(gnews_url(f"site:{src['site']} after:{start} before:{end}", lang))
                 items += [make_item(e, cat, src.get("site") or name, name, lang, gnews=True) for e in entries[:100]]
             except GNewsPaused:
+                BF_STOP.set()
                 break
             except Exception:
                 pass
     store_items([i for i in items if i and i["published"] >= oldest])
+    if not BF_STOP.is_set():
+        kv_set("bf:" + name, now())
 
 
 def fetch_keyword(word):
@@ -1736,7 +1746,7 @@ def fetch_cycle():
     if not kv_get("backfill_3m"):            # بعد التحديث إلى 3 أشهر: أرشفة فورية
         kv_set("last_backfill", 0)
         kv_set("backfill_3m", 1)
-    do_backfill = now() - int(kv_get("last_backfill", 0)) > 86400
+    do_backfill = now() - int(kv_get("last_backfill", 0)) > 3 * 3600     # كل 3 ساعات حتى تكتمل كل المراكز
     with ThreadPoolExecutor(max_workers=4 if IS_ANDROID else 12) as ex:
         futures = [ex.submit(safe(fetch_source), s) for s in src["feeds"]]
         if X_BEARER:
@@ -1750,14 +1760,16 @@ def fetch_cycle():
         if do_backfill:                 # الأرشفة بخيطين فقط حتى لا تُحظر أخبار Google
             log.info("جلب أرشيف آخر 3 أشهر لمراكز الدراسات…")
             with ThreadPoolExecutor(max_workers=2) as ex2:
-                list(ex2.map(safe(backfill_source), [s for s in src["feeds"] if s["cat"] in LONG_CATS]))
+                BF_STOP.clear()
+                list(ex2.map(safe(backfill_source), [s for s in src["feeds"]
+                                                     if s["cat"] in KEEP3M_CATS and not s.get("query")]))
             kv_set("last_backfill", now())
     if IS_ANDROID:
         safe(phone_prune)(src["feeds"])
-    ph = ",".join("?" * len(LONG_CATS))
+    ph = ",".join("?" * len(KEEP3M_CATS))
     x(f"DELETE FROM items WHERE published < ? AND cat NOT IN ({ph}) AND kind != 'tweet'",
-      [now() - RETENTION_DAYS * 86400, *LONG_CATS])
-    x(f"DELETE FROM items WHERE published < ? AND cat IN ({ph})", [now() - (STUDY_DAYS + 3) * 86400, *LONG_CATS])
+      [now() - RETENTION_DAYS * 86400, *KEEP3M_CATS])
+    x(f"DELETE FROM items WHERE published < ? AND cat IN ({ph})", [now() - (STUDY_DAYS + 3) * 86400, *KEEP3M_CATS])
     STATE.update(running=False, last_cycle=now(), cycle_secs=int(time.time() - t0))
     n = q("SELECT COUNT(*) c FROM items", one=True)["c"]
     log.info("اكتملت دورة الجلب خلال %ss — إجمالي العناصر: %s", STATE["cycle_secs"], n)
@@ -5007,6 +5019,27 @@ def get_article(row, force=False):
           (ck, json.dumps({"p": out, "o": paras, "via": via}, ensure_ascii=False)))
     return {"ok": True, "paragraphs": out, "orig": paras, "link": link, "via": via,
             "partial": partial, "untranslated": missing}
+
+
+@app.post("/api/article/<iid>/html")
+def api_article_html(iid):
+    """نص الصفحة كما فتحها المستخدم في المتصفح الداخلي بعد أن اجتاز التحقق بنفسه: نستخرج المقال منها."""
+    row = q("SELECT * FROM items WHERE id=?", (iid,), one=True)
+    if not row:
+        return jsonify(ok=False, error="العنصر غير موجود"), 404
+    page = request.get_data(as_text=True) or ""
+    final = request.headers.get("X-Page-Url") or row["link"]
+    paras = extract_article(page, final) if page else []
+    if not paras:
+        return jsonify(ok=False, error="لم يُعثر على نص مقال في الصفحة. انتظر حتى تكتمل الصفحة ثم أعد المحاولة.")
+    link = resolve_item(row)
+    if is_gnews(link) and final and not is_gnews(final):          # عرفنا الرابط الأصلي من الصفحة نفسها
+        x("UPDATE items SET link=? WHERE id=?", (final, iid))
+        row = q("SELECT * FROM items WHERE id=?", (iid,), one=True)
+        link = final
+    kv_set("orig:" + hashlib.sha1(link.encode("utf-8")).hexdigest(),
+           json.dumps({"o": paras, "via": "المتصفح الداخلي"}, ensure_ascii=False))
+    return jsonify(get_article(row))
 
 
 @app.get("/api/article/<iid>")
