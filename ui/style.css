@@ -1015,3 +1015,12 @@ body.android [data-cat="map"]{display:none!important}
 #accview .askbox{display:flex;gap:8px}
 #accview .askbox input{flex:1;min-width:0}
 .accsrc{display:flex;gap:14px;flex-wrap:wrap}
+/* حالة الحفظ واضحة: أيقونة حمراء ممتلئة */
+[data-save].saved{color:#E53935!important}
+[data-save].saved svg{fill:currentColor}
+.ibtn[data-save].saved{background:rgba(229,57,53,.12)!important;border-color:#E53935!important;color:#E53935!important}
+/* استجابة كل الأزرار عند الضغط */
+button,.ibtn,.navi,.lnk,.tag,a.accl{-webkit-tap-highlight-color:transparent}
+button:not(:disabled):active,.ibtn:not(:disabled):active,.navi:active,.tag:active,a.accl:active{opacity:.75;transform:scale(.97)}
+button:disabled,.ibtn:disabled{opacity:.55;cursor:default}
+button:focus-visible,.ibtn:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}

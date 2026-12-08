@@ -45,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.08.5"
+VERSION = "2026.12.08.6"
 
 
 def _no_console_window():
@@ -2405,6 +2405,12 @@ def api_focus_set():
     if "on" in d:
         kv_set("focus_on", "1" if d["on"] else "0")
     return api_focus()
+
+
+@app.get("/api/item/<iid>")
+def api_item(iid):
+    row = q("SELECT * FROM items WHERE id=?", (iid,), one=True)
+    return (jsonify(dict(row)) if row else (jsonify(error="غير موجود"), 404))
 
 
 @app.get("/api/items")

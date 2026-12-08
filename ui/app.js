@@ -151,7 +151,7 @@ function card(it,lead){
    <div class="foot">${ctyHtml(it.countries,3)}${tagsHtml(it.tags,4)}<span class="acts">
     <button data-open="${it.id}" title="قراءة مترجمة" aria-label="قراءة مترجمة">${ico('open')}</button>
     ${it.link?`<a href="/go/${it.id}" target="_blank" rel="noopener" title="فتح في الموقع الأصلي" aria-label="فتح في الموقع الأصلي">${ico('link')}</a>`:''}
-    <button data-save="${it.id}" class="${sv?'saved':''}" title="${sv?'محفوظ':'حفظ'}" aria-label="حفظ">${ico('bookmark')}</button>
+    <button data-save="${it.id}" class="${sv?'saved':''}" title="${sv?'محفوظ':'حفظ'}" aria-label="حفظ" aria-pressed="${sv}">${ico('bookmark')}</button>
     <button data-copy="${it.id}" title="نسخ" aria-label="نسخ">${ico('copy')}</button></span></div>
   </div>
  </article>`}
@@ -495,7 +495,7 @@ let ASKTXT='',ASKREFS=[];
 const ASKEX=['ماذا جرى في سوريا خلال آخر يومين؟','ما آخر ما نُشر عن تنظيم داعش في البادية؟','ما أبرز الأحداث في السودان هذا الأسبوع؟','ما موقف الولايات المتحدة من التصعيد في لبنان؟'];
 function initAsk(){if(!$('#askex').innerHTML)$('#askex').innerHTML='<span class="hint" style="font-size:12px;color:var(--faint)">أمثلة:</span>'+ASKEX.map(x=>`<button data-askex="${esc(x)}">${esc(x)}</button>`).join('');setTimeout(()=>$('#askq').focus(),50)}
 async function askGo(){
- const qq=$('#askq').value.trim();if(!qq)return;ASKTXT='';$('#askcopy').disabled=true;
+ const qq=$('#askq').value.trim();if(!qq){toast('اكتب سؤالك أولاً');$('#askq').focus();return}ASKTXT='';$('#askcopy').disabled=true;
  $('#askout').innerHTML='<div class="spinner">جارٍ البحث في المواد المرصودة…</div>';$('#askrefs').innerHTML='';
  let d;try{d=await api('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:qq,days:$('#askdays').value})})}catch(e){$('#askout').innerHTML=`<div class="wempty">${esc(e.message)}</div>`;return}
  ASKREFS=d.refs;$('#askn').textContent=d.refs.length+' مادة';
@@ -985,7 +985,7 @@ function dlgHtml(it){
    </div><span class="sep"></span>
    <div class="grp">
     ${it.link?`<a class="ibtn primary" href="/go/${it.id}" target="_blank" rel="noopener">${ico('link')}فتح في موقعه</a>`:''}
-    <button class="ibtn" data-save="${it.id}">${ico('bookmark')}${isSaved(it.id)?'محفوظ':'حفظ'}</button>
+    <button class="ibtn${isSaved(it.id)?' saved':''}" data-save="${it.id}" aria-pressed="${isSaved(it.id)}">${ico('bookmark')}${isSaved(it.id)?'محفوظ':'حفظ'}</button>
     <button class="ibtn" data-copy="${it.id}">${ico('copy')}نسخ</button>
     ${CENTER_SET.has(it.source_ar)?`<button class="ibtn" data-center="${esc(it.source_ar)}">${ico('centers')}مواد المركز</button>`:''}
    </div><span class="sep"></span>
@@ -1052,12 +1052,14 @@ async function translateNow(){
  try{await loadMeta()}catch(e){}
  const err=META?.tr_stats?.last_error||'';
  toast('تعذّرت ترجمة بعض الأجزاء'+(err?': '+err.slice(0,90):'')+'. راجع «صحة المصادر والترجمة»')}
-function toggleSave(id){
- const it=ITEMS.get(id);let l=savedList();
+async function toggleSave(id){
+ let it=ITEMS.get(id);
+ if(!it&&!isSaved(id)){try{it=await api('/api/item/'+encodeURIComponent(id));ITEMS.set(id,it)}catch(e){toast('تعذّر الحفظ');return}}
+ let l=savedList();
  if(l.some(i=>i.id===id)){l=l.filter(i=>i.id!==id);toast('أُزيل من المحفوظات')}else if(it){l.unshift(it);toast('حُفظ في المحفوظات');api('/api/archive/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'محفوظات'})}).catch(()=>{})}
  setSaved(l);const s=isSaved(id);
- document.querySelectorAll(`.acts [data-save="${id}"]`).forEach(b=>{b.classList.toggle('saved',s);b.title=s?'محفوظ':'حفظ'});
- document.querySelectorAll(`.dlgacts [data-save="${id}"]`).forEach(b=>b.innerHTML=ico('bookmark')+(s?'محفوظ':'حفظ'));
+ document.querySelectorAll(`[data-save="${id}"]`).forEach(b=>{b.classList.toggle('saved',s);b.title=s?'محفوظ':'حفظ';b.setAttribute('aria-pressed',s)});
+ document.querySelectorAll(`.ibtn[data-save="${id}"]`).forEach(b=>b.innerHTML=ico('bookmark')+(s?'محفوظ':'حفظ'));
  if(META)renderNav();if(S.cat==='saved')renderSaved()}
 async function copyItem(id){const it=ITEMS.get(id)||savedList().find(x=>x.id===id);if(!it)return;
  if((it.link||'').includes('news.google.com')){try{const d=await api('/api/resolve/'+id);it.link=d.link}catch(e){}}
