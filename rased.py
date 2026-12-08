@@ -29,6 +29,7 @@ import re
 import sys
 import json
 import time
+import email.utils
 import html
 import sqlite3
 import hashlib
@@ -44,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.08.3"
+VERSION = "2026.12.08.5"
 
 
 def _no_console_window():
@@ -665,7 +666,7 @@ PHONE_KEEP = {
     "أخبار الأمم المتحدة: الشرق الأوسط", "مجلس الأمن الدولي: بيانات صحفية", "حلف الناتو: أخبار",
     "أخبار الأمم المتحدة بالعربية",
 }
-PHONE_DEAD_AFTER = 3          # يُحذف المصدر من الهاتف بعد 3 دورات فاشلة متتالية
+PHONE_DEAD_AFTER = 10         # يُحذف المصدر من الهاتف بعد 10 دورات فاشلة متتالية تمتد أسبوعاً
 
 
 def phone_removed():
@@ -678,6 +679,10 @@ def phone_removed():
 def phone_filter(data):
     """على الهاتف: يُبقي المصادر المختارة غير المعطلة، ويلغي قنوات تيليغرام."""
     gone = phone_removed()
+    if gone and kv_get("phone_restore_v2") != "1":          # إعادة كل ما حُذف بالقاعدة القديمة (3 محاولات فقط)
+        gone = set()
+        kv_set("phone_removed", "[]")
+        kv_set("phone_restore_v2", "1")
     if gone and kv_get("phone_centers_back") != "1":      # إعادة المراكز التي حُذفت سابقاً
         cnames = {f["name_ar"] for f in data.get("feeds", []) if f["cat"] in CENTER_CATS}
         gone -= cnames
@@ -716,10 +721,14 @@ def phone_prune(feeds):
         key = "phfail:" + r["name"]
         if r["ok"]:
             kv_set(key, 0)
+            kv_set("phfirst:" + r["name"], 0)
             continue
         n = int(kv_get(key, 0) or 0) + 1
         kv_set(key, n)
-        if n >= PHONE_DEAD_AFTER:
+        first = int(kv_get("phfirst:" + r["name"], 0) or 0) or now()
+        kv_set("phfirst:" + r["name"], first)
+        # لا نحذف مصدراً لتعطّل مؤقت: فقط إن فشل بكل الطرق (الخلاصة وأخبار Google والبحث) أسبوعاً كاملاً
+        if n >= PHONE_DEAD_AFTER and now() - first >= 7 * 86400:
             gone.add(r["name"])
             x("DELETE FROM items WHERE source_ar=?", (r["name"],))
             x("DELETE FROM source_status WHERE name=?", (r["name"],))
@@ -1486,11 +1495,21 @@ def title_words(t):
     return len(re.findall(r"[\w\u0600-\u06FF']+", t or ""))
 
 
-def is_center_noise(title, url):
-    """صفحة كاتب أو قسم أو فعالية بدل مقال أو دراسة."""
-    if NON_ARTICLE_TITLE.search(title or ""):
+NAME_LIKE = re.compile(r"^(?:[A-Z][a-z'.-]+\s?){2,3}$")      # «Charles Lister» و«Middle East Program»
+SECTION_END = re.compile(r"\b(Program|Programme|Project|Initiative|Center|Centre|Department|Team|Office)\s*$", re.I)
+
+
+def is_center_noise(title, url, strict=True):
+    """صفحة كاتب أو قسم أو فعالية بدل مقال أو دراسة.
+    strict=False لمواد خلاصة الموقع نفسه (RSS): خلاصات المواقع لا تنشر صفحات الكتّاب والأقسام، فنكتفي بالواضح."""
+    t = (title or "").strip()
+    if NON_ARTICLE_TITLE.search(t):
         return True
-    if title_words(title) < 4:              # اسم كاتب أو قسم («Charles Lister»، «Middle East Program»)
+    if url and not is_gnews(url) and NON_ARTICLE_PATH.search(urlparse(url).path or ""):
+        return True
+    if not strict:
+        return False
+    if title_words(t) < 3 or NAME_LIKE.match(t) or SECTION_END.search(t):
         return True
     return bool(url) and not is_gnews(url) and not is_article_url(url)
 
@@ -1552,6 +1571,69 @@ def discover_feed(site):
     return found
 
 
+def _date_from(url, pub=""):
+    """تاريخ المادة من حقل النشر أو من الرابط نفسه (/2026/12/05/)."""
+    if pub:
+        try:
+            return email.utils.parsedate_to_datetime(pub).timestamp()
+        except Exception:
+            pass
+    m = re.search(r"/(20\d\d)[/-](\d{1,2})(?:[/-](\d{1,2}))?(?:/|$|[^\d])", url or "")
+    if m:
+        try:
+            return time.mktime((int(m.group(1)), int(m.group(2)), int(m.group(3) or 15), 12, 0, 0, 0, 0, -1))
+        except Exception:
+            pass
+    return None
+
+
+def search_site(site, days=30):
+    """آخر مواد موقع عبر محركات البحث (Bing ثم DuckDuckGo) حين لا تعمل خلاصته ولا أخبار Google.
+    روابط مباشرة لمقالات الموقع، فتُفتح وتُقرأ دون المرور بـGoogle."""
+    found = {}
+
+    def add(link, title, pub=""):
+        link = html.unescape(link or "").strip()
+        title = TAG_RE.sub("", html.unescape(title or "")).strip()
+        if link.startswith("//"):
+            link = "https:" + link
+        if not link.startswith("http") or link in found or not _same_site(link, site):
+            return
+        if is_center_noise(title, link, strict=True):
+            return
+        found[link] = (title, _date_from(link, pub))
+
+    try:                                                     # 1) Bing: نتائج بصيغة RSS مع تاريخ النشر أحياناً
+        r = requests.get("https://www.bing.com/search",
+                         params={"q": f"site:{site}", "format": "rss", "count": "30"}, headers=HEADERS, timeout=12)
+        if r.status_code == 200:
+            for it in re.findall(r"<item>(.*?)</item>", r.text, re.S):
+                g = lambda k: (re.search(rf"<{k}>(.*?)</{k}>", it, re.S) or [None, ""])[1]
+                add(g("link"), g("title"), g("pubDate"))
+    except Exception as e:
+        log.info("bing site search %s: %s", site, str(e)[:100])
+    if len(found) < 5:                                       # 2) DuckDuckGo: آخر شهر
+        try:
+            r = requests.post("https://html.duckduckgo.com/html/", data={"q": f"site:{site}", "df": "m"},
+                              headers=HEADERS, timeout=12)
+            if r.status_code == 200:
+                for m in re.finditer(r'class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', r.text, re.S):
+                    href = html.unescape(m.group(1))
+                    if "uddg=" in href:
+                        href = unquote(parse_qs(urlparse(href).query).get("uddg", [""])[0])
+                    add(href, m.group(2))
+        except Exception as e:
+            log.info("ddg site search %s: %s", site, str(e)[:100])
+    oldest = now() - days * 86400
+    out = []
+    for link, (title, ts) in found.items():
+        if ts and ts < oldest:
+            continue
+        out.append({"title": title, "link": link, "summary": "",
+                    "published_parsed": time.gmtime(ts or now())})
+    return out
+
+
 def fetch_source(src):
     name, cat, lang = src["name_ar"], src["cat"], src.get("lang", "en")
     long_cat = cat in LONG_CATS
@@ -1570,27 +1652,41 @@ def fetch_source(src):
             via = "Google News (بحث)"
         except Exception as e:
             err = str(e)[:200]
-    elif not entries and src.get("site"):
-        # مواد مراكز الدراسات لا تتغير كل دقائق: البحث في أخبار Google كل 3 ساعات لها، وكل 30 دقيقة للأخبار
+    site = src.get("site") or urlparse(src.get("url") or "").netloc.replace("www.", "")
+    if not src.get("query") and not entries and site:
+        # 1) لا تعمل الخلاصة: نبحث عن آخر مواد الموقع في Bing وDuckDuckGo، فنحصل على روابط مباشرة لمقالاته
+        skey = "srchlast:" + src["name_ar"]
+        if now() - int(kv_get(skey, 0) or 0) >= (6 * 3600 if long_cat else 3600):
+            kv_set(skey, now())
+            try:
+                entries = search_site(site, 92 if cat in KEEP3M_CATS else 7)
+                via = "بحث الويب (Bing/DuckDuckGo)"
+            except Exception as e:
+                err = (err + " | " + str(e))[:300]
+        # 2) آخر حل: أخبار Google (روابطها تحتاج فكّاً، فهي في المرتبة الأخيرة)
         key = "gnlast:" + src["name_ar"]
         gap = 3 * 3600 if long_cat else 1800
-        if now() - int(kv_get(key, 0)) < gap:
+        if not entries and now() - int(kv_get(key, 0)) >= gap:
+            try:
+                entries = fetch_rss(gnews_url(f"site:{site} when:{'30d' if long_cat else '7d'}", lang))
+                via = "Google News"
+                kv_set(key, now())
+            except GNewsPaused:
+                entries = []
+            except Exception as e:
+                err = (err + " | " + str(e))[:300]
+        if not entries:
+            if err or via == "RSS":
+                set_status(name, cat, False, 0, via, err or "لا توجد عناصر")
             return
-        try:
-            entries = fetch_rss(gnews_url(f"site:{src['site']} when:{'30d' if long_cat else '7d'}", lang))
-            via = "Google News"
-            kv_set(key, now())
-        except GNewsPaused:
-            return
-        except Exception as e:
-            err = (err + " | " + str(e))[:300]
     limit = 80 if long_cat else MAX_ITEMS_PER_FEED
     items = [make_item(e, cat, src.get("site") or name, name, lang, gnews=via.startswith("Google News"),
                        source_from_title=bool(src.get("query")))
              for e in entries[:limit]]
     items = [i for i in items if i]
     if cat in KEEP3M_CATS and not src.get("query"):
-        items = [i for i in items if not is_center_noise(i["title"], i["link"])]
+        strict = via.startswith("Google News")          # خلاصة الموقع نفسه موثوقة؛ نتائج البحث تحتاج تدقيقاً
+        items = [i for i in items if not is_center_noise(i["title"], i["link"], strict=strict)]
     store_items(items)
     set_status(name, cat, bool(items), len(items), via, "" if items else (err or "لا توجد عناصر"))
 
@@ -1634,7 +1730,8 @@ def backfill_source(src):
                 break
             except Exception:
                 pass
-    store_items([i for i in items if i and i["published"] >= oldest and not is_center_noise(i["title"], i["link"])])
+    store_items([i for i in items if i and i["published"] >= oldest
+                 and not is_center_noise(i["title"], i["link"], strict=is_gnews(i["link"]))])
     if not BF_STOP.is_set():
         kv_set("bf:" + name, now())
 
@@ -2021,8 +2118,10 @@ def search_page(row):
 
 def resolve_item(row, deep=False):
     """يعيد الرابط الحقيقي للعنصر ويحدّثه في قاعدة البيانات. deep: يجرّب البحث إن فشل فك رابط Google."""
+    was_gnews = is_gnews(row["link"])
     real = _resolve_item(row, deep)
-    if not is_gnews(real) and not is_article_url(real):
+    # فقط لما كان رابط Google وانكشف أنه صفحة كاتب أو قسم (مواد خلاصة الموقع نفسه لا تُحذف عند فتحها)
+    if was_gnews and not is_gnews(real) and not is_article_url(real):
         r2 = q("SELECT cat FROM items WHERE id=?", (row["id"],), one=True)
         if r2 and r2["cat"] in KEEP3M_CATS:         # صفحة كاتب أو قسم في موقع مركز: ليست مادة
             x("DELETE FROM items WHERE id=?", (row["id"],))
@@ -2409,15 +2508,22 @@ def region_of(f):
 
 
 def clean_center_noise():
-    if kv_get("clean_noise") == "2":
+    if kv_get("clean_noise") == "3":
         return
+    if kv_get("clean_noise") == "2":
+        # التنظيف السابق كان صارماً على مواد خلاصات المواقع أيضاً فحذف مقالات حقيقية:
+        # نعيد جلب أرشيف كل المراكز في الجولة القادمة لاسترجاعها
+        for k in [r["k"] for r in q("SELECT k FROM kv WHERE k LIKE 'bf:%' OR k LIKE 'srchlast:%'")]:
+            kv_set(k, 0)
+        kv_set("last_backfill", 0)
     ph = ",".join("?" * len(KEEP3M_CATS))
     n = 0
     for r in q(f"SELECT id, title, link FROM items WHERE cat IN ({ph})", list(KEEP3M_CATS)):
-        if is_center_noise(r["title"], r["link"]):
+        # روابط Google ونتائج البحث تُدقَّق كاملاً؛ مواد خلاصة الموقع نفسه لا يُحذف منها إلا الواضح
+        if is_center_noise(r["title"], r["link"], strict=is_gnews(r["link"])):
             x("DELETE FROM items WHERE id=?", (r["id"],))
             n += 1
-    kv_set("clean_noise", "2")
+    kv_set("clean_noise", "3")
     log.info("حُذفت %d صفحة ليست مقالات من مواد المراكز", n)
 
 
