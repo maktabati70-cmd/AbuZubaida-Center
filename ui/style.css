@@ -1092,4 +1092,8 @@ button:focus-visible,.ibtn:focus-visible,a:focus-visible{outline:2px solid var(-
   .stbl td .sub{display:inline;margin:0}
   .stbl td.srem .sub{display:block;overflow-wrap:anywhere}
   .stbl tr:hover td{background:none}
+  .stbl td.sn{font-size:14.5px;line-height:1.6;overflow-wrap:break-word}
+  .stbl td.sn .sub{display:block;margin-top:3px}
+  .stbl td.sact{display:flex;gap:8px;align-items:center;padding-top:6px}
+  .stbl td[data-l]:empty{display:none}
 }
