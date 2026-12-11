@@ -45,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.11"
+VERSION = "2026.12.11.1"
 
 
 def _no_console_window():
@@ -5080,6 +5080,85 @@ def api_ticker():
     return jsonify(out)
 
 
+# ───────────────────────── إصلاح المصادر المتعطلة ─────────────────────────
+REPAIR = {"running": False, "done": 0, "total": 0, "fixed": 0}
+
+
+def _set_feed_url(name, url):
+    """حفظ رابط الخلاصة الجديد للمصدر في ملف المصادر نفسه."""
+    with SOURCES_LOCK:
+        try:
+            with open(SOURCES_PATH, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            return
+        for f_ in data.get("feeds", []):
+            if f_.get("name_ar") == name:
+                f_["url"] = url
+        with open(SOURCES_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def repair_source(name):
+    """يحاول تشغيل مصدر متعطل: الخلاصة نفسها، ثم البحث عن خلاصة جديدة في موقعه، ثم البحث في الويب وأخبار Google."""
+    src = next((f for f in load_sources()["feeds"] if f["name_ar"] == name), None)
+    if not src:
+        return {"ok": False, "message": "المصدر غير موجود في القائمة"}
+    site = src.get("site") or urlparse(src.get("url") or "").netloc.replace("www.", "")
+    for k in ("gnlast:", "srchlast:", "phfail:", "phfirst:"):
+        kv_set(k + name, 0)
+    note = ""
+    if src.get("url"):
+        try:
+            if fetch_rss(src["url"]):
+                note = "الخلاصة تعمل الآن"
+        except Exception:
+            pass
+    if not note and site and not src.get("query"):
+        kv_set("feed:" + site, "")                    # إعادة البحث عن خلاصة الموقع من الصفر
+        found = discover_feed(site)
+        if found and found != src.get("url"):
+            _set_feed_url(name, found)
+            src = {**src, "url": found}
+            note = "وُجدت خلاصة جديدة للموقع وحُفظت"
+    fetch_source(src)
+    st = q("SELECT ok, count, via, error FROM source_status WHERE name=?", (name,), one=True)
+    if st and st["ok"]:
+        return {"ok": True, "message": (note + "، " if note else "") + f"يعمل الآن عبر {st['via']} ({st['count']} عنصر)",
+                "via": st["via"], "count": st["count"]}
+    return {"ok": False, "message": "ما زال متعطلاً: " + ((st["error"] if st else "") or "لا توجد عناصر")[:160]
+            + ". سيعيد البرنامج المحاولة تلقائياً."}
+
+
+def repair_all():
+    try:
+        bad = [r["name"] for r in q("SELECT name FROM source_status WHERE ok=0")]
+        names = {f["name_ar"] for f in load_sources()["feeds"]}       # مصادر الأخبار فقط (لا العقوبات ولا تيليغرام)
+        bad = [n for n in bad if n in names]
+        REPAIR.update(running=True, done=0, total=len(bad), fixed=0)
+        for n in bad:
+            safe(repair_source)(n)
+            st = q("SELECT ok FROM source_status WHERE name=?", (n,), one=True)
+            if st and st["ok"]:
+                REPAIR["fixed"] += 1
+            REPAIR["done"] += 1
+    finally:
+        REPAIR["running"] = False
+
+
+@app.route("/api/sources/repair", methods=["GET", "POST"])
+def api_sources_repair():
+    if request.method == "GET":
+        return jsonify(REPAIR)
+    d = request.get_json(silent=True) or {}
+    if d.get("name"):
+        return jsonify(repair_source(d["name"]))
+    if not REPAIR["running"]:
+        threading.Thread(target=repair_all, daemon=True).start()
+        time.sleep(0.2)
+    return jsonify(REPAIR)
+
+
 @app.get("/api/sources")
 def api_sources():
     src = load_sources()
@@ -5101,10 +5180,12 @@ def api_sources():
     for w in get_keywords():
         links[f"كلمة مفتاحية: {w}"] = {"site": "", "feed": gnews_url(f'"{w}" when:2d', "ar")}
     links["مكتبة الكتب"] = {"site": "https://books.google.com", "feed": "https://www.googleapis.com/books/v1/volumes?q=subject:terrorism"}
+    feed_names = {f["name_ar"] for f in src["feeds"]}
     items = []
     for r in q("SELECT * FROM source_status ORDER BY ok, cat, name"):
         d = dict(r)
         d.update(links.get(d["name"], {"site": "", "feed": ""}))
+        d["fixable"] = d["name"] in feed_names
         items.append(d)
     return jsonify(items=items)
 

@@ -343,14 +343,24 @@ async function renderHealth(){
  try{LANS=await api('/api/settings')}catch(e){}
  const d=await api('/api/sources');HEALTH=d.items;
  if(!d.items.length){feed.innerHTML=trHtml()+'<div class="empty"><b>لم تكتمل أول دورة جلب بعد</b>انتظر قليلاً ثم عُد إلى هذه الصفحة.</div>';return}
- drawHealth()}
+ drawHealth();repPoll()}
 function drawHealth(){
  const bad=HEALTH.filter(s=>!s.ok);const rows=HONLY?bad:HEALTH;
- $('#feed').innerHTML=trHtml()+`<div class="htools"><div class="seg"><button id="hall" class="${HONLY?'':'on'}">كل المصادر (${HEALTH.length})</button><button id="hbad" class="${HONLY?'on':''}">المتعطلة فقط (${bad.length})</button></div><span class="sp" style="flex:1"></span>${bad.length?'<button class="ibtn" id="hcopy">'+ico('copy')+'نسخ روابط المتعطلة</button>':''}</div>
- <div class="tablewrap box"><table><thead><tr><th>المصدر</th><th>القسم</th><th>الحالة</th><th>الموقع والرابط</th><th>طريقة الجلب</th><th>العناصر</th><th>آخر نجاح</th><th>ملاحظة</th></tr></thead><tbody>${
+ $('#feed').innerHTML=trHtml()+`<div class="htools"><div class="seg"><button id="hall" class="${HONLY?'':'on'}">كل المصادر (${HEALTH.length})</button><button id="hbad" class="${HONLY?'on':''}">المتعطلة فقط (${bad.length})</button></div><span class="sp" style="flex:1"></span>${bad.length?`<button class="ibtn primary" id="repall">${ico('bolt')}إصلاح كل المتعطل</button>`:''}${bad.length?'<button class="ibtn" id="hcopy">'+ico('copy')+'نسخ روابط المتعطلة</button>':''}</div>
+ <div class="tablewrap box"><table><thead><tr><th>المصدر</th><th>القسم</th><th>الحالة</th><th>الموقع والرابط</th><th>طريقة الجلب</th><th>العناصر</th><th>آخر نجاح</th><th>ملاحظة</th><th></th></tr></thead><tbody>${
   rows.map(s=>`<tr class="${s.ok?'':'broken'}"><td>${esc(s.name)}</td><td>${esc(CAT[s.cat]?.name||(s.cat==='books'?'مكتبة الكتب':s.cat))}</td><td class="${s.ok?'ok':'bad'}">${s.ok?'يعمل':'متعطل'}</td>
    <td class="lnk">${s.site?`<a href="${esc(s.site)}" target="_blank" rel="noopener">${ico('link')}${esc(hostOf(s.site))}</a>`:''}${s.feed?`<a href="${esc(s.feed)}" target="_blank" rel="noopener" title="${esc(s.feed)}">${ico('pulse')}رابط الخلاصة</a><span class="u">${esc(s.feed)}</span>`:''}${!s.site&&!s.feed?'—':''}</td>
-   <td>${esc(s.via)}</td><td class="mt">${s.count}</td><td>${s.last_ok?ago(s.last_ok):'—'}</td><td class="err">${esc(s.error||'')}</td></tr>`).join('')}</tbody></table></div>`}
+   <td>${esc(s.via)}</td><td class="mt">${s.count}</td><td>${s.last_ok?ago(s.last_ok):'—'}</td><td class="err">${esc(s.error||'')}</td><td>${!s.ok&&s.fixable?`<button class="ibtn" data-repair="${esc(s.name)}">${ico('bolt')}إصلاح</button>`:''}</td></tr>`).join('')}</tbody></table></div>`}
+async function repairOne(b){const name=b.dataset.repair;b.disabled=true;b.innerHTML='<span class="spinner sm"></span>جارٍ الإصلاح…';
+ try{const d=await api('/api/sources/repair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+  toast(d.message||'');const r=await api('/api/sources');HEALTH=r.items;drawHealth()}
+ catch(e){toast('تعذّر الإصلاح الآن');b.disabled=false;b.innerHTML=ico('bolt')+'إصلاح'}}
+let REPT=null;
+async function repairAll(){try{const d=await api('/api/sources/repair',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});repShow(d);toast('بدأ إصلاح المصادر المتعطلة');REPT=setTimeout(repPoll,3000)}catch(e){toast('تعذّر البدء')}}
+function repShow(d){const b=$('#repall');if(!b)return;b.disabled=!!d.running;b.innerHTML=d.running?`جارٍ الإصلاح ${d.done} من ${d.total}…`:ico('bolt')+'إصلاح كل المتعطل'}
+async function repPoll(){clearTimeout(REPT);try{const d=await api('/api/sources/repair');repShow(d);
+ if(d.running)REPT=setTimeout(repPoll,3000);else if(d.total){toast(`اكتمل: أُصلح ${d.fixed} من ${d.total}`);if(S.cat==='health'){const r=await api('/api/sources');HEALTH=r.items;drawHealth()}}}catch(e){}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-repair]');if(b)return repairOne(b);if(e.target.closest('#repall'))repairAll()});
 function copyBroken(){
  const t=HEALTH.filter(s=>!s.ok).map(s=>`${s.name}\n  الموقع: ${s.site||'—'}\n  الخلاصة: ${s.feed||'—'}\n  الخطأ: ${s.error||'—'}`).join('\n\n');
  navigator.clipboard.writeText(t).then(()=>toast('نُسخت روابط المصادر المتعطلة'),()=>toast('تعذّر النسخ'))}
