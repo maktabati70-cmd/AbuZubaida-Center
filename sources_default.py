@@ -90,6 +90,15 @@ DEFAULT_FEEDS = [
     F("أكليد لبيانات النزاعات", "war", "", "acleddata.com"),
     F("كييف إندبندنت", "war", "https://kyivindependent.com/rss/", "kyivindependent.com"),
     F("سمول وورز جورنال", "war", "", "smallwarsjournal.com"),
+    # ── المسيّرات: حوادثها وعملياتها حول العالم
+    F("درون وورز (بريطانيا)", "war", "", "dronewars.net"),
+    F("ميليتارني: حرب المسيّرات في أوكرانيا", "war", "", "mil.in.ua"),
+    F("رصد: هجمات المسيّرات حول العالم", "war", "", "", "en",
+      query='"drone strike" OR "drone attack" OR "kamikaze drone" OR "UAV attack" OR "drone swarm"'),
+    F("رصد: حوادث واختراقات المسيّرات للأجواء", "war", "", "", "en",
+      query='"drone sighting" OR "drone incursion" OR "drones spotted" OR "airspace violation" drone'),
+    F("رصد: المسيّرات بالعربية", "war", "", "", "ar",
+      query='"طائرة مسيرة" OR "طائرات مسيرة" OR "مسيرة انتحارية" OR "هجوم بمسيرة" OR "طائرة بدون طيار"'),
     F("جينز", "war", "", "janes.com"),
     F("إيروورز", "war", "", "airwars.org"),
 ]
@@ -284,7 +293,7 @@ DEFAULT_FEEDS += [
     F("مركز الدراسات الاستراتيجية - الجامعة الأردنية", "think_arab", "", "jcss.org", "ar"),
 ]
 
-SOURCES_VERSION = 11
+SOURCES_VERSION = 12
 
 # قنوات تيليغرام العامة (تعمل مجاناً بلا مفتاح). أضف أو احذف من الصفحة مباشرة.
 DEFAULT_TG_CHANNELS = [

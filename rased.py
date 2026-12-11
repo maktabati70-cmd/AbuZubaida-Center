@@ -45,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.11.4"
+VERSION = "2026.12.11.5"
 
 
 def _no_console_window():
@@ -1487,6 +1487,8 @@ def is_article_url(url):
     segs = [x for x in path.split("/") if x]
     if re.search(r"/(19|20)\d\d/\d{1,2}(/|$)", path) or any(re.fullmatch(r"\d{4,}", x) for x in segs):
         return True                                                    # تاريخ أو رقم مقال في الرابط
+    if segs and re.fullmatch(r"[a-z]{2,8}-?\d{3,}[a-z]?", segs[-1], re.I):
+        return True                                                    # رمز حادثة مثل ussom574 (إيروورز)
     last = max(segs, key=lambda x: len(re.split(r"[-_]+", x))) if segs else ""
     return len([w for w in re.split(r"[-_]+", last) if w]) >= 3        # عنوان المقال في الرابط: 3 كلمات فأكثر
 
