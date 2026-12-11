@@ -45,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.11.7"
+VERSION = "2026.12.11.8"
 
 
 def _no_console_window():
@@ -152,6 +152,7 @@ MAX_ITEMS_PER_FEED = 25
 RETENTION_DAYS = 14          # الأخبار
 STUDY_DAYS = 92              # مراكز البحث والدراسات: 3 أشهر
 LONG_CATS = ("think_global", "think_arab", "terror", "intel")
+KEEP_FOREVER_CATS = ("think_global", "think_arab", "terror", "intel")   # الدراسات والمراكز: لا تُحذف أبداً
 KEEP3M_CATS = ("think_global", "think_arab", "terror", "intel", "war")   # كل أقسام دليل المراكز: تُحفظ موادها 3 أشهر
 TG_PER_CHANNEL = 3           # عدد المنشورات المعروضة من كل قناة تيليغرام
 TG_INTERVAL = 120            # تحديث تيليغرام كل دقيقتين
@@ -1363,6 +1364,8 @@ def parse_time(e):
 
 
 def retention_days(cat):
+    if cat in KEEP_FOREVER_CATS:
+        return 36500
     return STUDY_DAYS + 3 if cat in KEEP3M_CATS else RETENTION_DAYS
 
 
@@ -1984,7 +1987,7 @@ def fetch_cycle():
     x(f"DELETE FROM items WHERE published < ? AND cat NOT IN ({ph}) AND cat != 'web' AND kind != 'tweet'",
       [now() - RETENTION_DAYS * 86400, *KEEP3M_CATS])
     x("DELETE FROM items WHERE cat='web' AND fetched < ?", (now() - 30 * 86400,))
-    x(f"DELETE FROM items WHERE published < ? AND cat IN ({ph})", [now() - (STUDY_DAYS + 3) * 86400, *KEEP3M_CATS])
+    x("DELETE FROM items WHERE published < ? AND cat='war'", [now() - (STUDY_DAYS + 3) * 86400])   # المراكز والدراسات لا تُحذف
     STATE.update(running=False, last_cycle=now(), cycle_secs=int(time.time() - t0))
     n = q("SELECT COUNT(*) c FROM items", one=True)["c"]
     log.info("اكتملت دورة الجلب خلال %ss — إجمالي العناصر: %s", STATE["cycle_secs"], n)
@@ -4809,65 +4812,188 @@ def _translate_query(q_):
     return t.strip() if t and t.strip().lower() != q_.lower() else ""
 
 
+_AR_DIAC = re.compile(r"[\u064B-\u0652\u0640]")
+WS_STOP = set("""في من على عن الى إلى مع بعد قبل هذا هذه ذلك التي الذي الذين ما ماذا كيف لماذا هل او أو ثم كان كانت
+بين حول عند لدى ضد خلال منذ حتى the and for with from about into over after before what how why who are was were
+of to in on at by an is it its as be has have had not this that these those new news al""".split())
+
+
+def _norm(t):
+    t = _AR_DIAC.sub("", (t or "").lower())
+    for a, b in (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ة", "ه"), ("ى", "ي"), ("ؤ", "و"), ("ئ", "ي")):
+        t = t.replace(a, b)
+    return t
+
+
+_WS_STOP_N = {_norm(w) for w in WS_STOP}
+
+
+def _qwords(q_):
+    out = []
+    for w in re.findall(r"[\w\u0600-\u06FF]{2,}", _norm(q_)):
+        if w in WS_STOP or w in _WS_STOP_N:
+            continue
+        if re.match(r"[\u0600-\u06FF]", w):
+            for pre in ("وال", "بال", "فال", "كال", "لل", "ال"):
+                if w.startswith(pre) and len(w) - len(pre) >= 3:
+                    w = w[len(pre):]
+                    break
+            if len(w) >= 5 and w[-1] in "اهي":          # سوريا/سورية/السوري تتطابق
+                w = w[:-1]
+        elif len(w) > 4 and w.endswith("s"):                  # drones/drone
+            w = w[:-1]
+        out.append(w)
+    return list(dict.fromkeys(out))
+
+
+def _coverage(words, text):
+    if not words:
+        return 0.0
+    t = _norm(text)
+    return sum(1 for w in words if w in t) / len(words)
+
+
+def _bing_news(query, limit=50):
+    """أخبار Bing: روابط مباشرة لمواقع الأخبار (الرابط الأصلي داخل رابط Bing)."""
+    r = requests.get("https://www.bing.com/news/search", params={"q": query, "format": "rss", "count": str(limit)},
+                     headers=HEADERS, timeout=12)
+    out = []
+    for it in re.findall(r"<item>(.*?)</item>", r.text if r.status_code == 200 else "", re.S):
+        g = lambda k: html.unescape((re.search(rf"<{k}[^>]*>(.*?)</{k}>", it, re.S) or [None, ""])[1]).strip()
+        link = g("link")
+        if "apiclick" in link or "url=" in link:
+            link = unquote(parse_qs(urlparse(link).query).get("url", [""])[0]) or link
+        if not link.startswith("http") or "bing.com" in urlparse(link).netloc:
+            continue
+        site = urlparse(link).netloc.replace("www.", "")
+        out.append({"title": TAG_RE.sub("", g("title")), "source": TAG_RE.sub("", g("News:Source")) or site,
+                    "site": site, "link": link, "published": int(_date_from(link, g("pubDate")) or 0),
+                    "lang": "", "summary": TAG_RE.sub(" ", g("description"))[:300].strip(), "direct": True})
+    return out
+
+
+def _gdec_cached(link):
+    k = "gdec:" + hashlib.sha1(link.encode()).hexdigest()[:20]
+    v = kv_get(k)
+    if v:
+        return v
+    real = gnews_decode(link)
+    if real:                                   # الفشل لا يُحفظ: قد يكون مؤقتاً
+        kv_set(k, real)
+    return real
+
+
 @app.post("/api/websearch")
 def api_websearch():
+    """بحث في الأخبار فقط: أخبار Google وأخبار Bing بلغتين، بفلترة الصلة وروابط مباشرة للمقالات."""
     b = request.get_json(silent=True) or {}
     qtext = clean(b.get("q") or "")[:200]
     if len(qtext) < 2:
         return jsonify(ok=False, error="اكتب ما تريد البحث عنه")
-    tab = b.get("tab") or ("research" if b.get("kind") == "research" else "news")
     time_ = b.get("time") or "any"
     lang = b.get("lang") or "both"
-    page = max(0, min(5, int(b.get("page") or 0)))
     after, before = (b.get("after") or "").strip(), (b.get("before") or "").strip()
-    ck = "web2:" + hashlib.sha1(json.dumps([qtext, tab, time_, lang, page, after, before]).encode()).hexdigest()
+    ck = "web3:" + hashlib.sha1(json.dumps([qtext, time_, lang, after, before]).encode()).hexdigest()
     try:
         st = json.loads(kv_get(ck) or "{}")
-        if st and now() - st["t"] < 3600:
+        if st and now() - st["t"] < 1800:
             return jsonify(ok=True, results=st["r"], via=st["via"], alt=st.get("alt", ""), cached=True)
     except Exception:
         pass
-    alt = _translate_query(qtext) if lang == "both" else ""     # الموضوع نفسه باللغة الأخرى
-    queries = [qtext] + ([alt] if alt else [])
-    res, via, err = [], "", ""
-    if tab == "news":
-        via = "أخبار Google"
-        tq = {"d": " when:1d", "w": " when:7d", "m": " when:30d", "y": " when:365d"}.get(time_, "")
-        if time_ == "custom":
-            tq = "".join(f" {op}:{v}" for op, v in (("after", after), ("before", before))
-                         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v))
-        for qq in queries:
-            for lg in ({"ar": ["ar"], "en": ["en"]}.get(lang) or (["ar"] if is_arabic(qq) else ["en"])):
-                try:
-                    res += _web_results(qq + tq, lg)
-                except GNewsPaused:
-                    err = "paused"
-                except Exception as e:
-                    err = str(e)[:150]
+    alt = _translate_query(qtext) if lang == "both" else ""
+    if lang == "ar" and not is_arabic(qtext):
+        alt, queries = "", [(translate_many_to(qtext, "ar") or qtext)]
+    elif lang == "en" and is_arabic(qtext):
+        queries = [(translate_many_to(qtext, "en") or qtext)]
     else:
-        via = "الويب (Bing وDuckDuckGo)"
-        extra = {"research": " (study OR report OR analysis OR دراسة OR تقرير OR تحليل)",
-                 "pdf": " filetype:pdf"}.get(tab, "")
-        tw = time_ if time_ in ("d", "w", "m", "y") else "any"
-        for qq in queries:
-            res += _web_engine(qq + extra, tw, page)
-        if lang == "ar":
-            res = [r for r in res if is_arabic(r["title"] + r["summary"])]
-        elif lang == "en":
-            res = [r for r in res if not is_arabic(r["title"])]
-        if tab == "pdf":
-            res = [r for r in res if looks_pdf(r["link"]) or "pdf" in r["link"].lower()]
-    # لا نكرر الصفحة نفسها أو الخبر نفسه
-    seen, uniq = set(), []
+        queries = [qtext] + ([alt] if alt else [])
+    lo, hi = 0, 0
+    if time_ in ("d", "w", "m", "y"):
+        lo = now() - {"d": 1, "w": 7, "m": 31, "y": 366}[time_] * 86400
+    tq = {"d": " when:1d", "w": " when:7d", "m": " when:30d", "y": " when:365d"}.get(time_, "")
+    if time_ == "custom":
+        tq = "".join(f" {op}:{v}" for op, v in (("after", after), ("before", before)) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v))
+        try:
+            lo = calendar.timegm(time.strptime(after, "%Y-%m-%d")) if after else 0
+            hi = calendar.timegm(time.strptime(before, "%Y-%m-%d")) + 86400 if before else 0
+        except ValueError:
+            lo = hi = 0
+    jobs = []
+    for qq in queries:
+        lg = "ar" if is_arabic(qq) else "en"
+        jobs.append(("g", qq, lg))
+        if time_ != "custom":                     # Bing لا يدعم فترة محددة
+            jobs.append(("b", qq, lg))
+    res, err = [], ""
+
+    def run(job):
+        kind, qq, lg = job
+        try:
+            if kind == "b":
+                return _bing_news(qq)
+            return _web_results(qq + tq, lg, 60)
+        except GNewsPaused:
+            return "paused"
+        except Exception as e:
+            log.info("websearch %s: %s", kind, str(e)[:120])
+            return []
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for out in ex.map(run, jobs):
+            if out == "paused":
+                err = "paused"
+            else:
+                res += out
+    # الصلة: يجب أن يحتوي الخبر كلمات البحث (بأي من اللغتين)
+    groups = [g for g in (_qwords(qq) for qq in queries) if g]
+    good = []
     for r in res:
-        k1 = re.sub(r"\W+", "", r["title"].lower())[:70]
+        text = r["title"] + " " + r.get("summary", "")
+        cov = max((_coverage(g, text) for g in groups), default=1.0)
+        req = 1.0 if max((len(g) for g in groups), default=0) <= 2 else 0.6
+        if cov < req - 1e-9:
+            continue
+        p = r.get("published") or 0
+        if p and ((lo and p < lo - 86400) or (hi and p > hi)):
+            continue
+        if lang == "ar" and not is_arabic(r["title"]):
+            continue
+        if lang == "en" and is_arabic(r["title"]):
+            continue
+        r["cov"] = cov
+        r["phrase"] = any(len(_norm(qq)) > 5 and _norm(qq) in _norm(r["title"]) for qq in queries)
+        good.append(r)
+    good.sort(key=lambda r: not r.get("direct"))   # عند التكرار نُبقي الرابط المباشر
+    seen, uniq = set(), []
+    for r in good:
+        k1 = re.sub(r"\W+", "", _norm(r["title"]))[:60]
         k2 = r["link"].split("?")[0].rstrip("/")
         if r["title"] and k1 not in seen and k2 not in seen:
             seen.update((k1, k2))
             uniq.append(r)
-    words = list({w.lower() for qq in queries for w in re.findall(r"[\w\u0600-\u06FF]{3,}", qq)})
-    if tab != "news":                         # نتائج الويب: نُبقي ما يخص البحث فعلاً
-        uniq = [r for r in uniq if any(w in (r["title"] + " " + r["summary"]).lower() for w in words)]
+    feed_sites = set()
+    try:
+        feed_sites = {f["site"].lower().replace("www.", "") for f in load_sources()["feeds"] if f.get("site")}
+    except Exception:
+        pass
+    nowt = now()
+    for i, r in enumerate(uniq):
+        sc = r["cov"] * 6 + (3 if r["phrase"] else 0)
+        if r.get("published"):
+            age = (nowt - r["published"]) / 86400
+            sc += 2 if age < 2 else 1.2 if age < 14 else 0.5 if age < 90 else 0
+        dom = (r.get("site") or "").lower()
+        if any(dom == d or dom.endswith("." + d) for d in feed_sites):
+            sc += 1.5                                         # مصدر معروف في قائمة المركز
+        r["score"] = round(sc, 2)
+    uniq.sort(key=lambda r: -r["score"])
+    uniq = uniq[:60]
+    need_dec = [r for r in uniq[:30] if is_gnews(r["link"])]   # روابط مباشرة لأعلى النتائج
+    if need_dec:
+        with ThreadPoolExecutor(max_workers=5) as ex:
+            for r, real in zip(need_dec, ex.map(lambda r: _gdec_cached(r["link"]), need_dec)):
+                if real:
+                    r["link"], r["direct"] = real, True
+                    r["site"] = urlparse(real).netloc.replace("www.", "")
     need = [i for i, r in enumerate(uniq) if not is_arabic(r["title"])][:40]
     if need:
         try:
@@ -4876,11 +5002,13 @@ def api_websearch():
                     uniq[i]["title_ar"] = t
         except Exception:
             pass
-    uniq = _smart_rank(uniq, words, tab)
+    via = "أخبار Google وBing"
     if not uniq:
-        msg = ("أخبار Google أوقفت الطلبات مؤقتاً لكثرتها، جرّب تبويب «الكل» أو أعد المحاولة بعد دقائق."
-               if err == "paused" else "لا توجد نتائج. جرّب كلمات أقل أو فترة أوسع.")
+        msg = ("أخبار Google أوقفت الطلبات مؤقتاً لكثرتها، أعد المحاولة بعد دقائق."
+               if err == "paused" and not res else "لا توجد أخبار تطابق بحثك. جرّب كلمات أقل أو فترة أوسع.")
         return jsonify(ok=False, error=msg, alt=alt)
+    for r in uniq:
+        r.pop("cov", None); r.pop("phrase", None)
     kv_set(ck, json.dumps({"t": now(), "r": uniq, "via": via, "alt": alt}, ensure_ascii=False))
     return jsonify(ok=True, results=uniq, via=via, alt=alt)
 

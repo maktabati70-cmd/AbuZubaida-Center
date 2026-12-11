@@ -11,7 +11,7 @@ const S={cat:'dash',hours:0,source:'',tag:'',q:'',page:1,per:30,total:0,ids:new 
 const CF={q:'',region:'',cat:''};
 const TITLE_DEFAULT='مركز أبو زبيدة للتتبع والرصد';
 const DESC={
- websearch:'بحث في الويب والأخبار والدراسات وملفات PDF، بالعربية والإنجليزية معاً، مع نظرة عامة بالذكاء الاصطناعي.',
+ websearch:'بحث في الأخبار فقط من Google وBing، بالعربية والإنجليزية معاً، بروابط مباشرة لمواقع الأخبار. اضغط عنوان الخبر ليفتح داخل البرنامج مترجماً.',
  accounts:'ابحث عن أي اسم أو كلمة في مواقع التواصل، مع الحسابات الرسمية للجهات والشخصيات العامة وعدد مرات ذكرها في مواد المركز.',
  focus:'كل ما يخص موضوع التركيز الذي اخترته، الأحدث أولاً. وفي باقي الصفحات تتقدّم هذه المواد على غيرها.',
  settings:'التحديث التلقائي، والفتح من الجوال، ووضع الشاشة الكبيرة.',
@@ -1353,7 +1353,7 @@ document.addEventListener('click',e=>{if(!isAnd()||!window.AndroidBridge||!Andro
  const a=e.target.closest('#accres a[href^="http"]');if(!a)return;e.preventDefault();AndroidBridge.openExternal(a.href)},true);
 
 /* بحث في الشبكة: مثل محرك البحث — تبويبات، وقت، لغتان تلقائياً، ترتيب ذكي، نظرة عامة بالذكاء الاصطناعي */
-let WSRES=[],WSQ='',WSTXT='',WSTAB='all',WSPAGE=0;
+let WSRES=[],WSQ='',WSTXT='',WSTAB='news',WSPAGE=0;
 function wsDate(ts){if(!ts)return'';const d=new Date(ts*1000);return d.toLocaleDateString('ar',{year:'numeric',month:'short',day:'numeric'})}
 function wsCrumb(u){try{const x=new URL(u);return (x.hostname.replace('www.','')+decodeURIComponent(x.pathname).replace(/\/$/,'').split('/').slice(0,3).join(' › ')).slice(0,70)}catch(e){return''}}
 async function wsSearch(more){const qv=$('#wsq').value.trim();if(qv.length<2){toast('اكتب ما تريد البحث عنه');$('#wsq').focus();return}
@@ -1369,13 +1369,13 @@ async function wsSearch(more){const qv=$('#wsq').value.trim();if(qv.length<2){to
 function wsRender(via){
  $('#wsres').innerHTML=`<div class="wshead"><span class="count">نحو ${WSRES.length} نتيجة${via?' · '+esc(via):''}</span><button class="ibtn primary" id="wsaibtn" type="button">${ico('bolt')}نظرة عامة بالذكاء الاصطناعي</button></div>
  <div id="wslist">${WSRES.map((r,i)=>`<article class="gsres">
-  <div class="gsite"><img src="/icon/${encodeURIComponent(r.site||'')}" alt="" loading="lazy" onerror="this.remove()"><div><b>${esc(r.source||r.site)}</b><span dir="ltr">${esc(wsCrumb(r.link))}</span></div></div>
+  <div class="gsite"><img src="/icon/${encodeURIComponent(r.site||'')}" alt="" loading="lazy" onerror="this.remove()"><div><b>${esc(r.source||r.site)}</b><span dir="ltr">${esc(r.direct===false||/news\.google\./.test(r.link)?(r.site||''):wsCrumb(r.link))}</span></div></div>
   <h3><button class="wsttl" data-wsread="${i}">${esc(r.title_ar||r.title)}</button></h3>
   ${r.title_ar?`<p class="orig" dir="auto">${esc(r.title)}</p>`:''}
-  <p class="gsnip">${r.published?`<time>${wsDate(r.published)}</time> — `:''}${esc((r.summary||'').slice(0,260))}</p>
-  <div class="gsacts"><button class="lnk" data-wsread="${i}">${ico('news')}اقرأ مترجماً</button><a class="lnk" data-wsopen="${i}" href="/wsgo?${new URLSearchParams({link:r.link,title:r.title,site:r.site||''})}" target="_blank" rel="noopener">${ico('open')}افتح الموقع</a><button class="lnk" data-wsmore="${i}">${ico('globe')}نتائج مشابهة</button></div>
+  <p class="gsnip">${r.published?`<time>${wsDate(r.published)}</time>${r.summary?' — ':''}`:''}${esc((r.summary||'').slice(0,260))}</p>
+  <div class="gsacts"><button class="lnk" data-wsread="${i}">${ico('news')}افتح داخل البرنامج</button><a class="lnk" data-wsopen="${i}" href="/wsgo?${new URLSearchParams({link:r.link,title:r.title,site:r.site||''})}" target="_blank" rel="noopener">${ico('open')}افتح الموقع</a><button class="lnk" data-wsmore="${i}">${ico('globe')}نتائج مشابهة</button></div>
  </article>`).join('')}</div>
- ${WSTAB!=='news'&&WSPAGE<5?'<div class="gsmorewrap"><button class="ibtn" id="wsmore" type="button">المزيد من النتائج</button></div>':''}`}
+ `}
 async function wsOpen(i,btn){const r=WSRES[i];if(!r)return;toast('جارٍ فتح الموقع…');
  try{const d=await api('/api/websearch/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({link:r.link,title:r.title,site:r.site})});
   if(d.found===false)toast('لم يُعثر على رابط المقال، فُتحت نتائج البحث عنه');AndroidBridge.openExternal(d.link)}
@@ -1396,7 +1396,7 @@ function wsFrom(text,ts){setView('websearch');$('#wsq').value=text;wsSetTabSilen
 function wsSetTabSilent(t){WSTAB=t;document.querySelectorAll('[data-wstab]').forEach(b=>b.classList.toggle('on',b.dataset.wstab===t))}
 $('#wsgo').addEventListener('click',()=>wsSearch());
 $('#wsq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();wsSearch()}});
-document.addEventListener('change',e=>{if(e.target.id==='wstime'){$('#wsdates').hidden=e.target.value!=='custom';if(e.target.value==='custom'&&WSTAB!=='news')wsSetTabSilent('news');if(WSQ&&e.target.value!=='custom')wsSearch()}if(e.target.id==='wslang'&&WSQ)wsSearch()});
+document.addEventListener('change',e=>{if(e.target.id==='wstime'){$('#wsdates').hidden=e.target.value!=='custom';if(WSQ&&e.target.value!=='custom')wsSearch()}if(e.target.id==='wslang'&&WSQ)wsSearch()});
 document.addEventListener('click',e=>{
  if(e.target.closest('#wsaibtn'))return wsAI();
  if(e.target.closest('#wsmore'))return wsSearch(true);
