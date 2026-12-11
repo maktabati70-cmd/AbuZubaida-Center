@@ -45,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.11.1"
+VERSION = "2026.12.11.2"
 
 
 def _no_console_window():
@@ -2333,7 +2333,8 @@ def api_meta():
         tags=[{"tag": t, "count": c} for t, c in tag_counter.most_common(24)],
         keywords=get_keywords(), state=STATE, pending=pending, now=now(),
         hour=q("SELECT COUNT(*) c FROM items WHERE published >= ?", (now() - 3600,), one=True)["c"],
-        update={"ready": UPDATE["ready"], "version": UPDATE["remote_version"]}, version=VERSION, android=IS_ANDROID,
+        update={"ready": UPDATE["ready"] or disk_version() != VERSION,
+                "version": UPDATE["remote_version"] or disk_version()}, version=VERSION, android=IS_ANDROID,
         media={n_: (f"{k_[0]} · {k_[1]}" if k_[1] else k_[0]) for n_, k_ in _ML.items()},
         sanc_new=q("SELECT COUNT(*) c FROM sanctions WHERE is_new=1 AND first_seen >= ?", (now() - 7 * 86400,), one=True)["c"],
         threat=threat_index(),
@@ -4703,16 +4704,29 @@ def api_websearch():
     except Exception:
         pass
     res, via, err = [], "أخبار Google", ""
-    for lg in langs:
-        try:
-            res += _web_results(query, lg)
-        except GNewsPaused:
-            err = "paused"
-        except Exception as e:
-            err = str(e)[:150]
+    tries = [query]
+    if b.get("kind") == "research":                  # إن لم تُرجع الدراسات شيئاً نبحث في كل النتائج
+        tries.append(query.replace(" (study OR report OR analysis OR دراسة OR تقرير OR تحليل)", ""))
+    for qq in tries:
+        for lg in langs:
+            try:
+                res += _web_results(qq, lg)
+            except GNewsPaused:
+                err = "paused"
+            except Exception as e:
+                err = str(e)[:150]
+        if res or err == "paused":
+            break
     if not res:
         try:
-            res = _bing_results(qtext)
+            # Bing بديل فقط، ونأخذ منه ما يحتوي كلمات البحث فعلاً (نتائجه للكلمات العربية القصيرة غير دقيقة)
+            words = [w.lower() for w in re.findall(r"[\w\u0600-\u06FF]{3,}", qtext)]
+            for r_ in _bing_results(qtext):
+                hay = (r_["title"] + " " + r_["summary"]).lower()
+                if words and sum(1 for w in words if w in hay) >= max(1, len(words) // 2):
+                    if langs == ["ar"] and not re.search(r"[\u0600-\u06FF]", r_["title"]):
+                        continue
+                    res.append(r_)
             via = "Bing"
         except Exception as e:
             err = err or str(e)[:150]
@@ -5078,6 +5092,25 @@ def api_ticker():
                  f"ORDER BY published DESC LIMIT 25", cats)
         out[key] = [dict(r) for r in rows]
     return jsonify(out)
+
+
+_DISKV = {"m": 0, "v": VERSION}
+
+
+def disk_version():
+    """إصدار ملف المحرك على القرص: إن اختلف عن الإصدار العامل فالتحديث نُزّل وينتظر إعادة التشغيل."""
+    if getattr(sys, "frozen", False) and not os.environ.get("RASED_EXTERNAL"):
+        return VERSION                       # exe يعمل بنسخته المدمجة: لا ملف خارجي يُقارن به
+    try:
+        pth = os.path.join(BASE_DIR, "rased.py")
+        m = os.path.getmtime(pth)
+        if m != _DISKV["m"]:
+            with open(pth, encoding="utf-8") as f:
+                mt = re.search(r'^VERSION = "([^"]+)"', f.read(6000), re.M)
+            _DISKV.update(m=m, v=mt.group(1) if mt else VERSION)
+    except Exception:
+        pass
+    return _DISKV["v"]
 
 
 # ───────────────────────── إصلاح المصادر المتعطلة ─────────────────────────

@@ -90,7 +90,10 @@ function hm(ts){return new Date(ts*1000).toLocaleTimeString('en-GB',{hour:'2-dig
 function dm(ts){const d=new Date(ts*1000);return d.toLocaleDateString('ar',{day:'numeric',month:'short'})}
 function fmt(ts){return ts?new Date(ts*1000).toLocaleString('ar',{dateStyle:'medium',timeStyle:'short'}):'—'}
 let NAVAC=new AbortController(),LOADTOK=0;
-async function api(u,o){const r=await fetch(u,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
+async function api(u,o){const r=await fetch(u,o);const j=await r.json().catch(()=>({}));
+ if(r.status===404&&u.startsWith('/api/')&&!j.error){        // ميزة جديدة في الواجهة والمحرك القديم ما زال يعمل
+  try{sessionStorage.removeItem('upd_later')}catch(e){}toast('هذه الميزة تحتاج إعادة تشغيل البرنامج لإكمال التحديث');loadMeta().then(updBanner).catch(()=>{})}
+ if(!r.ok)throw new Error(j.error||r.status);return j}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2300)}
 function lsGet(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
@@ -1363,7 +1366,7 @@ async function wsSearch(){const qv=$('#wsq').value.trim();if(qv.length<2){toast(
  finally{$('#wsgo').disabled=false}}
 function wsRender(){const srt=($('#wssort')||{}).value||'rel';let l=WSRES.map((r,i)=>({...r,n:i+1}));
  if(srt==='new')l.sort((a,b)=>b.published-a.published);if(srt==='old')l.sort((a,b)=>a.published-b.published);
- $('#wslist').innerHTML=l.map(r=>`<article class="item wsitem"><div class="meta"><b class="src">${esc(r.source||r.site)}</b><span>${wsDate(r.published)}</span><span class="muted">[${r.n}]</span></div>
+ $('#wslist').innerHTML=l.map(r=>`<article class="box wsitem"><div class="meta"><b class="src">${esc(r.source||r.site)}</b><span>${wsDate(r.published)}</span><span class="muted">[${r.n}]</span></div>
   <h3 class="ttl">${esc(r.title_ar||r.title)}</h3>${r.title_ar?`<p class="orig" dir="auto">${esc(r.title)}</p>`:''}
   <div class="dlgacts"><button class="ibtn" data-wsopen="${r.n-1}">${ico('open')}افتح المصدر</button><button class="ibtn" data-wsmore="${r.n-1}">${ico('globe')}ابحث عن المزيد</button></div></article>`).join('')}
 async function wsOpen(i,btn){const r=WSRES[i];if(!r)return;btn.disabled=true;toast('جارٍ فتح المصدر…');
