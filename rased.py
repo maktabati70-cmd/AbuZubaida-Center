@@ -45,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.11.5"
+VERSION = "2026.12.11.6"
 
 
 def _no_console_window():

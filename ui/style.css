@@ -1077,3 +1077,19 @@ button:focus-visible,.ibtn:focus-visible,a:focus-visible{outline:2px solid var(-
 .gsacts .lnk .i{width:15px;height:15px}
 .gsmorewrap{display:flex;justify-content:center;margin:16px 0}
 @media (max-width:760px){.gsres h3{font-size:16.5px}.gstools select{flex:1 1 45%}}
+
+/* جدول العقوبات على الشاشات الضيقة: بطاقة لكل اسم بدل أعمدة تكسّر الأسماء حرفاً حرفاً */
+@media (max-width:760px){
+  .tablewrap .stbl{display:block}
+  .stbl thead{display:none}
+  .stbl tbody,.stbl tr{display:block}
+  .stbl tr{padding:10px 12px;border-bottom:1px solid var(--border)}
+  .stbl td{display:block;border:0;padding:3px 0;max-width:none!important;white-space:normal!important;overflow-wrap:normal}
+  .stbl td.sn{padding-bottom:6px}
+  .stbl .sname{display:block;font-size:15px;line-height:1.5;word-break:normal;overflow-wrap:break-word;text-align:left}
+  .stbl td[data-l]{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .stbl td[data-l]::before{content:attr(data-l);color:var(--faint);font-size:12px;min-width:56px}
+  .stbl td .sub{display:inline;margin:0}
+  .stbl td.srem .sub{display:block;overflow-wrap:anywhere}
+  .stbl tr:hover td{background:none}
+}
