@@ -45,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.11.2"
+VERSION = "2026.12.11.4"
 
 
 def _no_console_window():
@@ -1979,8 +1979,9 @@ def fetch_cycle():
     if IS_ANDROID:
         safe(phone_prune)(src["feeds"])
     ph = ",".join("?" * len(KEEP3M_CATS))
-    x(f"DELETE FROM items WHERE published < ? AND cat NOT IN ({ph}) AND kind != 'tweet'",
+    x(f"DELETE FROM items WHERE published < ? AND cat NOT IN ({ph}) AND cat != 'web' AND kind != 'tweet'",
       [now() - RETENTION_DAYS * 86400, *KEEP3M_CATS])
+    x("DELETE FROM items WHERE cat='web' AND fetched < ?", (now() - 30 * 86400,))
     x(f"DELETE FROM items WHERE published < ? AND cat IN ({ph})", [now() - (STUDY_DAYS + 3) * 86400, *KEEP3M_CATS])
     STATE.update(running=False, last_cycle=now(), cycle_secs=int(time.time() - t0))
     n = q("SELECT COUNT(*) c FROM items", one=True)["c"]
@@ -2426,6 +2427,8 @@ def api_items():
         where.append(f"cat IN ({','.join('?' * len(LONG_CATS))})"); args += list(LONG_CATS)
     elif cat and cat != "all":
         where.append("cat=?"); args.append(cat)
+    else:
+        where.append("cat != 'web'")          # نتائج «بحث في الشبكة» المفتوحة لا تختلط بالأخبار
     if source:
         where.append("source_ar=?"); args.append(source)
     srcs = [x_ for x_ in (a.get("sources") or "").split("|") if x_][:300]
@@ -4682,75 +4685,202 @@ def _bing_results(query, limit=30):
     return out
 
 
+def _web_engine(query, time_="any", page=0):
+    """نتائج الويب العامة (مثل محرك البحث): Bing ثم DuckDuckGo، بروابط مباشرة ومقتطف من كل صفحة."""
+    out = []
+    if time_ in ("any", "") :
+        try:
+            r = requests.get("https://www.bing.com/search", params={"q": query, "format": "rss", "count": "30",
+                             "first": str(page * 30 + 1)}, headers=HEADERS, timeout=12)
+            for it in re.findall(r"<item>(.*?)</item>", r.text if r.status_code == 200 else "", re.S):
+                g = lambda k: html.unescape((re.search(rf"<{k}>(.*?)</{k}>", it, re.S) or [None, ""])[1]).strip()
+                if g("link").startswith("http"):
+                    out.append({"title": TAG_RE.sub("", g("title")), "link": g("link"),
+                                "summary": TAG_RE.sub(" ", g("description"))[:400], "pub": g("pubDate")})
+        except Exception as e:
+            log.info("web bing: %s", str(e)[:100])
+    if len(out) < 5:
+        try:
+            data = {"q": query, "s": str(page * 30), "dc": str(page * 30 + 1)}
+            if time_ in ("d", "w", "m", "y"):
+                data["df"] = time_
+            r = requests.post("https://html.duckduckgo.com/html/", data=data, headers=HEADERS, timeout=12)
+            if r.status_code == 200:
+                blocks = re.split(r'<div class="result results_links', r.text)[1:]
+                for bl in blocks:
+                    a = re.search(r'class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', bl, re.S)
+                    if not a:
+                        continue
+                    href = html.unescape(a.group(1))
+                    if "uddg=" in href:
+                        href = unquote(parse_qs(urlparse(href).query).get("uddg", [""])[0])
+                    if href.startswith("//"):
+                        href = "https:" + href
+                    sn = re.search(r'class="result__snippet"[^>]*>(.*?)</a>', bl, re.S)
+                    if href.startswith("http") and "duckduckgo.com" not in href:
+                        out.append({"title": TAG_RE.sub("", html.unescape(a.group(2))).strip(), "link": href,
+                                    "summary": TAG_RE.sub("", html.unescape(sn.group(1))).strip()[:400] if sn else "",
+                                    "pub": ""})
+        except Exception as e:
+            log.info("web ddg: %s", str(e)[:100])
+    res = []
+    for r_ in out:
+        site = urlparse(r_["link"]).netloc.replace("www.", "")
+        res.append({"title": r_["title"], "source": site, "site": site, "link": r_["link"],
+                    "published": int(_date_from(r_["link"], r_["pub"]) or 0), "lang": "", "summary": r_["summary"]})
+    return res
+
+
+def _center_domains():
+    doms = set()
+    for f in DEFAULT_FEEDS if "DEFAULT_FEEDS" in globals() else []:
+        if f.get("cat") in KEEP3M_CATS and f.get("site"):
+            doms.add(f["site"].lower().replace("www.", "").split("/")[0])
+    try:
+        for f in load_sources()["feeds"]:
+            if f.get("cat") in KEEP3M_CATS and f.get("site"):
+                doms.add(f["site"].lower().replace("www.", "").split("/")[0])
+    except Exception:
+        pass
+    return doms
+
+
+def _smart_rank(results, words, tab):
+    """ترتيب ذكي: تطابق الكلمات (بالعربية والإنجليزية) في العنوان والمقتطف، وحداثة المادة، وجودة المصدر."""
+    cdoms = _center_domains()
+    nowt = now()
+    for i, r in enumerate(results):
+        t = (r.get("title", "") + " " + r.get("title_ar", "")).lower()
+        sm = (r.get("summary") or "").lower()
+        hit_t = sum(1 for w in words if w in t)
+        hit_s = sum(1 for w in words if w in sm)
+        sc = hit_t * 3 + hit_s - i * 0.05                     # ترتيب المحرك نفسه عامل أيضاً
+        if r.get("published"):
+            age = (nowt - r["published"]) / 86400
+            sc += 1.5 if age < 7 else 0.8 if age < 60 else 0
+        dom = (r.get("site") or "").lower()
+        if any(dom == d or dom.endswith("." + d) for d in cdoms):
+            sc += 3 if tab == "research" else 1
+        if looks_pdf(r.get("link", "")):
+            sc += 1 if tab in ("research", "pdf") else 0
+        r["score"] = round(sc, 2)
+    results.sort(key=lambda r: -r["score"])
+    return results
+
+
+def translate_many_to(text, tl="en"):
+    """ترجمة نص قصير (سؤال البحث) من العربية إلى لغة أخرى."""
+    try:
+        r = TR_SESSION.get(GT_URL, params={"client": "gtx", "sl": "auto", "tl": tl, "dt": "t", "q": text}, timeout=10)
+        if r.status_code == 200:
+            t = "".join(seg[0] for seg in r.json()[0] if seg and seg[0])
+            if t:
+                return t
+    except Exception:
+        pass
+    try:
+        a = bing_auth()
+        r = TR_SESSION.post(f"https://www.bing.com/ttranslatev3?isVertical=1&IG={a['ig']}&IID=translator.5023.1",
+                            data={"fromLang": "auto-detect", "to": tl, "text": text, "token": a["token"], "key": a["key"]},
+                            headers={"Referer": "https://www.bing.com/translator"}, timeout=10)
+        d = r.json()
+        return d[0]["translations"][0]["text"]
+    except Exception:
+        pass
+    try:
+        r = requests.get("https://api.mymemory.translated.net/get", params={"q": text, "langpair": f"ar|{tl}"}, timeout=10)
+        return r.json()["responseData"]["translatedText"]
+    except Exception:
+        return ""
+
+
+def _translate_query(q_):
+    """البحث بلغتين تلقائياً: نترجم السؤال للإنجليزية (أو للعربية) ونبحث بالاثنتين."""
+    ar = is_arabic(q_)
+    try:
+        if ar:
+            t = (translate_many_to(q_, "en") or "").strip()
+        else:
+            t = (translate_many([q_]) or [""])[0] or ""
+    except Exception:
+        t = ""
+    return t.strip() if t and t.strip().lower() != q_.lower() else ""
+
+
 @app.post("/api/websearch")
 def api_websearch():
     b = request.get_json(silent=True) or {}
     qtext = clean(b.get("q") or "")[:200]
     if len(qtext) < 2:
         return jsonify(ok=False, error="اكتب ما تريد البحث عنه")
-    langs = {"ar": ["ar"], "en": ["en"]}.get(b.get("lang"), ["ar", "en"])
-    query = qtext
-    if b.get("kind") == "research":
-        query += " (study OR report OR analysis OR دراسة OR تقرير OR تحليل)"
-    for k, op in (("after", "after"), ("before", "before")):
-        v = (b.get(k) or "").strip()
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
-            query += f" {op}:{v}"
-    ck = "web:" + hashlib.sha1(json.dumps([query, langs]).encode()).hexdigest()
+    tab = b.get("tab") or ("research" if b.get("kind") == "research" else "news")
+    time_ = b.get("time") or "any"
+    lang = b.get("lang") or "both"
+    page = max(0, min(5, int(b.get("page") or 0)))
+    after, before = (b.get("after") or "").strip(), (b.get("before") or "").strip()
+    ck = "web2:" + hashlib.sha1(json.dumps([qtext, tab, time_, lang, page, after, before]).encode()).hexdigest()
     try:
         st = json.loads(kv_get(ck) or "{}")
         if st and now() - st["t"] < 3600:
-            return jsonify(ok=True, results=st["r"], via=st["via"], cached=True)
+            return jsonify(ok=True, results=st["r"], via=st["via"], alt=st.get("alt", ""), cached=True)
     except Exception:
         pass
-    res, via, err = [], "أخبار Google", ""
-    tries = [query]
-    if b.get("kind") == "research":                  # إن لم تُرجع الدراسات شيئاً نبحث في كل النتائج
-        tries.append(query.replace(" (study OR report OR analysis OR دراسة OR تقرير OR تحليل)", ""))
-    for qq in tries:
-        for lg in langs:
-            try:
-                res += _web_results(qq, lg)
-            except GNewsPaused:
-                err = "paused"
-            except Exception as e:
-                err = str(e)[:150]
-        if res or err == "paused":
-            break
-    if not res:
-        try:
-            # Bing بديل فقط، ونأخذ منه ما يحتوي كلمات البحث فعلاً (نتائجه للكلمات العربية القصيرة غير دقيقة)
-            words = [w.lower() for w in re.findall(r"[\w\u0600-\u06FF]{3,}", qtext)]
-            for r_ in _bing_results(qtext):
-                hay = (r_["title"] + " " + r_["summary"]).lower()
-                if words and sum(1 for w in words if w in hay) >= max(1, len(words) // 2):
-                    if langs == ["ar"] and not re.search(r"[\u0600-\u06FF]", r_["title"]):
-                        continue
-                    res.append(r_)
-            via = "Bing"
-        except Exception as e:
-            err = err or str(e)[:150]
+    alt = _translate_query(qtext) if lang == "both" else ""     # الموضوع نفسه باللغة الأخرى
+    queries = [qtext] + ([alt] if alt else [])
+    res, via, err = [], "", ""
+    if tab == "news":
+        via = "أخبار Google"
+        tq = {"d": " when:1d", "w": " when:7d", "m": " when:30d", "y": " when:365d"}.get(time_, "")
+        if time_ == "custom":
+            tq = "".join(f" {op}:{v}" for op, v in (("after", after), ("before", before))
+                         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v))
+        for qq in queries:
+            for lg in ({"ar": ["ar"], "en": ["en"]}.get(lang) or (["ar"] if is_arabic(qq) else ["en"])):
+                try:
+                    res += _web_results(qq + tq, lg)
+                except GNewsPaused:
+                    err = "paused"
+                except Exception as e:
+                    err = str(e)[:150]
+    else:
+        via = "الويب (Bing وDuckDuckGo)"
+        extra = {"research": " (study OR report OR analysis OR دراسة OR تقرير OR تحليل)",
+                 "pdf": " filetype:pdf"}.get(tab, "")
+        tw = time_ if time_ in ("d", "w", "m", "y") else "any"
+        for qq in queries:
+            res += _web_engine(qq + extra, tw, page)
+        if lang == "ar":
+            res = [r for r in res if is_arabic(r["title"] + r["summary"])]
+        elif lang == "en":
+            res = [r for r in res if not is_arabic(r["title"])]
+        if tab == "pdf":
+            res = [r for r in res if looks_pdf(r["link"]) or "pdf" in r["link"].lower()]
+    # لا نكرر الصفحة نفسها أو الخبر نفسه
     seen, uniq = set(), []
     for r in res:
-        k_ = re.sub(r"\W+", "", r["title"].lower())[:80]
-        if r["title"] and k_ not in seen:
-            seen.add(k_)
+        k1 = re.sub(r"\W+", "", r["title"].lower())[:70]
+        k2 = r["link"].split("?")[0].rstrip("/")
+        if r["title"] and k1 not in seen and k2 not in seen:
+            seen.update((k1, k2))
             uniq.append(r)
-    need = [i for i, r in enumerate(uniq) if r["lang"] != "ar" and not re.search(r"[\u0600-\u06FF]", r["title"])][:40]
-    if need:                                     # ترجمة عناوين النتائج الأجنبية
+    words = list({w.lower() for qq in queries for w in re.findall(r"[\w\u0600-\u06FF]{3,}", qq)})
+    if tab != "news":                         # نتائج الويب: نُبقي ما يخص البحث فعلاً
+        uniq = [r for r in uniq if any(w in (r["title"] + " " + r["summary"]).lower() for w in words)]
+    need = [i for i, r in enumerate(uniq) if not is_arabic(r["title"])][:40]
+    if need:
         try:
-            tr = translate_many([uniq[i]["title"] for i in need])
-            for i, t in zip(need, tr):
+            for i, t in zip(need, translate_many([uniq[i]["title"] for i in need])):
                 if t:
                     uniq[i]["title_ar"] = t
         except Exception:
             pass
+    uniq = _smart_rank(uniq, words, tab)
     if not uniq:
-        msg = ("أخبار Google أوقفت الطلبات مؤقتاً لكثرتها، أعد المحاولة بعد دقائق." if err == "paused"
-               else "لا توجد نتائج. جرّب كلمات أقل أو فترة أوسع." if not err else "تعذّر الاتصال بمحرك البحث، تحقق من الإنترنت.")
-        return jsonify(ok=False, error=msg)
-    kv_set(ck, json.dumps({"t": now(), "r": uniq, "via": via}, ensure_ascii=False))
-    return jsonify(ok=True, results=uniq, via=via)
+        msg = ("أخبار Google أوقفت الطلبات مؤقتاً لكثرتها، جرّب تبويب «الكل» أو أعد المحاولة بعد دقائق."
+               if err == "paused" else "لا توجد نتائج. جرّب كلمات أقل أو فترة أوسع.")
+        return jsonify(ok=False, error=msg, alt=alt)
+    kv_set(ck, json.dumps({"t": now(), "r": uniq, "via": via, "alt": alt}, ensure_ascii=False))
+    return jsonify(ok=True, results=uniq, via=via, alt=alt)
 
 
 @app.post("/api/websearch/open")
@@ -4764,6 +4894,47 @@ def api_websearch_open():
            "title": b.get("title") or "", "source": b.get("site") or ""}
     real = search_resolve(row) or gnews_decode(link)
     return jsonify(ok=True, link=real or search_page(row), found=bool(real), pdf=looks_pdf(real or ""))
+
+
+@app.get("/wsgo")
+def wsgo():
+    """فتح نتيجة بحث في المتصفح: الرابط الأصلي للمقال بدل رابط Google."""
+    link = request.args.get("link", "")
+    if not link.startswith("http"):
+        return Response("رابط غير صالح", status=400)
+    if is_gnews(link):
+        row = {"id": "", "link": link, "title": request.args.get("title", ""), "source": request.args.get("site", "")}
+        link = search_resolve(row) or gnews_decode(link) or search_page(row)
+    return redirect(link, code=302)
+
+
+@app.post("/api/websearch/item")
+def api_websearch_item():
+    """يحوّل نتيجة بحث إلى مادة كاملة تُفتح في نافذة المقال: النص الكامل والترجمة والحفظ وPDF."""
+    b = request.get_json(silent=True) or {}
+    link, title = (b.get("link") or "").strip(), clean(b.get("title") or "")[:400]
+    if not link.startswith("http") or not title:
+        return jsonify(ok=False, error="نتيجة غير صالحة"), 400
+    if is_gnews(link):                       # نبحث عن رابط المقال الأصلي حتى يُقرأ نصه
+        row = {"id": "", "link": link, "title": title, "source": b.get("site") or ""}
+        link = search_resolve(row) or gnews_decode(link) or link
+    iid = hashlib.sha1(link.encode("utf-8")).hexdigest()[:20]
+    old = q("SELECT * FROM items WHERE id=?", (iid,), one=True)
+    if old:
+        return jsonify(ok=True, item=dict(old))
+    ar = is_arabic(title)
+    tar = clean(b.get("title_ar") or "") or (title if ar else None)
+    summ = clean(b.get("summary") or "")[:700]
+    it = {"id": iid, "cat": "web", "source": b.get("site") or urlparse(link).netloc.replace("www.", ""),
+          "source_ar": clean(b.get("source") or "") or urlparse(link).netloc.replace("www.", ""),
+          "title": title, "summary": summ, "link": link, "published": int(b.get("published") or now()),
+          "fetched": now(), "lang": "ar" if ar else (b.get("lang") or "en"),
+          "title_ar": tar, "summary_ar": summ if ar else None, "translated": 1 if tar else 0,
+          "tags": "", "kind": "article", "author": "", "countries": compute_countries(title, summ),
+          "events": ""}
+    store_items([it])
+    row = q("SELECT * FROM items WHERE id=?", (iid,), one=True)
+    return jsonify(ok=True, item=dict(row) if row else it)
 
 
 @app.post("/api/websearch/ai")

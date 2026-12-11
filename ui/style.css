@@ -1044,3 +1044,36 @@ button:focus-visible,.ibtn:focus-visible,a:focus-visible{outline:2px solid var(-
 .wsitem .ttl{font-size:16.5px;font-weight:700;line-height:1.7;margin:6px 0 2px}
 .wsitem .dlgacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 #wsq,#accq{height:46px!important;min-height:46px}
+.wsttl{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.wsttl:hover{color:var(--acc2);text-decoration:underline}
+.wsitem .sum{color:var(--muted);font-size:14px;margin:4px 0}
+/* بحث في الشبكة بأسلوب محركات البحث */
+#webview{max-width:820px}
+.gsbar{display:flex;align-items:center;border:1px solid var(--border2);border-radius:999px;background:var(--bg2);padding:0 6px 0 4px;margin:4px 0 10px}
+.gsbar:focus-within{border-color:var(--acc);box-shadow:0 1px 6px rgba(0,0,0,.18)}
+.gsbar #wsq{flex:1;border:0!important;background:transparent!important;height:50px!important;font-size:16px;padding:0 16px;outline:none;min-width:0}
+.gsbar button{width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--acc2);display:grid;place-items:center;cursor:pointer}
+.gsbar button .i{width:22px;height:22px}
+.gstabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:8px;overflow-x:auto}
+.gstabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;color:var(--muted);font:600 14px var(--fd);cursor:pointer;white-space:nowrap}
+.gstabs button.on{color:var(--acc2);border-bottom-color:var(--acc)}
+.gstools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.gstools select,.gstools input{height:36px;border:1px solid var(--border);border-radius:18px;background:var(--bg2);color:var(--text);padding:0 12px;font:13px var(--fd)}
+.gsalt{color:var(--muted);font-size:13px;margin:2px 2px 8px}
+.gsempty{color:var(--muted);padding:30px 6px;line-height:1.9}
+.gsres{padding:14px 2px;border-bottom:1px solid var(--line)}
+.gsite{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.gsite img{width:26px;height:26px;border-radius:50%;background:#fff;padding:3px;border:1px solid var(--border)}
+.gsite div{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.gsite b{font-size:14px;color:var(--text)}
+.gsite span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gsres h3{margin:2px 0;font-size:18px;line-height:1.6}
+.gsres .wsttl{color:var(--acc2);font-weight:600}
+.gsres .orig{color:var(--muted);font-size:13px;margin:0 0 2px}
+.gsnip{color:var(--muted);font-size:14px;line-height:1.8;margin:2px 0}
+.gsnip time{color:var(--faint)}
+.gsacts{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}
+.gsacts .lnk{display:inline-flex;gap:5px;align-items:center;font-size:13px;color:var(--muted);text-decoration:none;background:none;border:0;padding:4px 0;cursor:pointer}
+.gsacts .lnk .i{width:15px;height:15px}
+.gsmorewrap{display:flex;justify-content:center;margin:16px 0}
+@media (max-width:760px){.gsres h3{font-size:16.5px}.gstools select{flex:1 1 45%}}

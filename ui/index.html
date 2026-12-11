@@ -153,19 +153,21 @@
 
   <!-- اسأل المركز -->
   <section id="webview" hidden>
-    <div class="box askbox wsbox">
-      <input id="wsq" type="search" placeholder="اكتب عنوان الخبر أو الموضوع، بالعربية أو الإنجليزية" maxlength="200" enterkeyhint="search" aria-label="موضوع البحث">
-      <div class="wsopts">
-        <select id="wslang" aria-label="اللغة"><option value="both">العربية والإنجليزية</option><option value="ar">العربية</option><option value="en">الإنجليزية</option></select>
-        <select id="wskind" aria-label="النوع"><option value="all">كل النتائج</option><option value="research">دراسات وتحليلات</option></select>
-        <label>من <input id="wsafter" type="date"></label>
-        <label>إلى <input id="wsbefore" type="date"></label>
-        <button class="ibtn primary" id="wsgo" type="button">ابحث</button>
-      </div>
+    <div class="gsbar">
+      <input id="wsq" type="search" placeholder="ابحث عن أي خبر أو دراسة أو موضوع" maxlength="200" enterkeyhint="search" aria-label="ابحث">
+      <button id="wsgo" type="button" aria-label="ابحث"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
     </div>
-    <p class="accnote">بحث مجاني في أخبار Google عن أي خبر قديم أو موضوع، مع ترجمة العناوين، وملخص بالذكاء الاصطناعي عند الطلب.</p>
+    <div class="gstabs" id="wstabs" role="tablist">
+      <button data-wstab="all" class="on">الكل</button><button data-wstab="news">الأخبار</button><button data-wstab="research">الدراسات</button><button data-wstab="pdf">ملفات PDF</button>
+    </div>
+    <div class="gstools">
+      <select id="wstime" aria-label="الوقت"><option value="any">أي وقت</option><option value="d">آخر يوم</option><option value="w">آخر أسبوع</option><option value="m">آخر شهر</option><option value="y">آخر سنة</option><option value="custom">فترة محددة (الأخبار)</option></select>
+      <select id="wslang" aria-label="اللغة"><option value="both">العربية والإنجليزية</option><option value="ar">العربية فقط</option><option value="en">الإنجليزية فقط</option></select>
+      <span id="wsdates" hidden><input id="wsafter" type="date" aria-label="من"> – <input id="wsbefore" type="date" aria-label="إلى"></span>
+    </div>
+    <div id="wsalt" class="gsalt"></div>
     <div id="wsai"></div>
-    <div id="wsres"></div>
+    <div id="wsres"><div class="gsempty">اكتب ما تريد في خانة البحث. يبحث البرنامج بالعربية والإنجليزية معاً، ويرتّب النتائج حسب صلتها بما كتبت وحداثتها وأهمية مصدرها.</div></div>
   </section>
   <section id="accview" hidden>
     <div class="box askbox">

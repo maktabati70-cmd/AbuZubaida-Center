@@ -1,0 +1,24 @@
+# بيانات كل مستخدم تبقى على جهازه ولا تُرفع
+rased.db
+rased.db-*
+rased.log*
+rased_sources.json
+rased.py.bak
+rased.py.new
+app_window_profile/
+__pycache__/
+build/
+dist/
+*.exe
+backup/
+*.new
+selftest.txt
+
+# مفاتيح توقيع أندرويد: لا ترفعها أبداً
+*.jks
+*.keystore
+ANDROID_SECRETS.txt
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

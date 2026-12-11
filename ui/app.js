@@ -11,7 +11,7 @@ const S={cat:'dash',hours:0,source:'',tag:'',q:'',page:1,per:30,total:0,ids:new 
 const CF={q:'',region:'',cat:''};
 const TITLE_DEFAULT='مركز أبو زبيدة للتتبع والرصد';
 const DESC={
- websearch:'ابحث عن أي خبر قديم أو موضوع في أخبار الشبكة، واحصل على ملخص يربط النتائج ببعضها.',
+ websearch:'بحث في الويب والأخبار والدراسات وملفات PDF، بالعربية والإنجليزية معاً، مع نظرة عامة بالذكاء الاصطناعي.',
  accounts:'ابحث عن أي اسم أو كلمة في مواقع التواصل، مع الحسابات الرسمية للجهات والشخصيات العامة وعدد مرات ذكرها في مواد المركز.',
  focus:'كل ما يخص موضوع التركيز الذي اخترته، الأحدث أولاً. وفي باقي الصفحات تتقدّم هذه المواد على غيرها.',
  settings:'التحديث التلقائي، والفتح من الجوال، ووضع الشاشة الكبيرة.',
@@ -1352,45 +1352,63 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-accq]');if
 document.addEventListener('click',e=>{if(!isAnd()||!window.AndroidBridge||!AndroidBridge.openExternal)return;
  const a=e.target.closest('#accres a[href^="http"]');if(!a)return;e.preventDefault();AndroidBridge.openExternal(a.href)},true);
 
-/* بحث في الشبكة: أخبار Google مجاناً + ملخص بالذكاء الاصطناعي */
-let WSRES=[],WSQ='',WSTXT='';
+/* بحث في الشبكة: مثل محرك البحث — تبويبات، وقت، لغتان تلقائياً، ترتيب ذكي، نظرة عامة بالذكاء الاصطناعي */
+let WSRES=[],WSQ='',WSTXT='',WSTAB='all',WSPAGE=0;
 function wsDate(ts){if(!ts)return'';const d=new Date(ts*1000);return d.toLocaleDateString('ar',{year:'numeric',month:'short',day:'numeric'})}
-async function wsSearch(){const qv=$('#wsq').value.trim();if(qv.length<2){toast('اكتب ما تريد البحث عنه');$('#wsq').focus();return}
- WSQ=qv;$('#wsai').innerHTML='';const box=$('#wsres');box.innerHTML='<div class="spinner">جارٍ البحث في الشبكة وترجمة العناوين…</div>';$('#wsgo').disabled=true;
- try{const d=await api('/api/websearch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:qv,lang:$('#wslang').value,kind:$('#wskind').value,after:$('#wsafter').value,before:$('#wsbefore').value})});
-  if(!d.ok){box.innerHTML=`<div class="empty"><b>لا نتائج</b>${esc(d.error||'')}</div>`;return}
-  WSRES=d.results;
-  box.innerHTML=`<div class="wshead"><span class="count">${WSRES.length} نتيجة من ${esc(d.via)}</span><select id="wssort" aria-label="الترتيب"><option value="rel">الأكثر صلة</option><option value="new">الأحدث</option><option value="old">الأقدم</option></select><button class="ibtn primary" id="wsaibtn" type="button">${ico('bolt')}ملخص بالذكاء الاصطناعي</button></div><div id="wslist"></div>`;
-  wsRender()}
- catch(e){box.innerHTML='<div class="empty"><b>تعذّر البحث</b>تحقق من الاتصال بالإنترنت.</div>'}
+function wsCrumb(u){try{const x=new URL(u);return (x.hostname.replace('www.','')+decodeURIComponent(x.pathname).replace(/\/$/,'').split('/').slice(0,3).join(' › ')).slice(0,70)}catch(e){return''}}
+async function wsSearch(more){const qv=$('#wsq').value.trim();if(qv.length<2){toast('اكتب ما تريد البحث عنه');$('#wsq').focus();return}
+ if(!more){WSQ=qv;WSPAGE=0;WSRES=[];$('#wsai').innerHTML='';$('#wsalt').textContent='';$('#wsres').innerHTML='<div class="spinner">جارٍ البحث…</div>'}
+ else{WSPAGE++;const m=$('#wsmore');if(m){m.disabled=true;m.textContent='جارٍ التحميل…'}}
+ $('#wsgo').disabled=true;
+ try{const d=await api('/api/websearch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:WSQ,tab:WSTAB,time:$('#wstime').value,lang:$('#wslang').value,after:$('#wsafter').value,before:$('#wsbefore').value,page:WSPAGE})});
+  if(d.alt)$('#wsalt').innerHTML=`بحثنا أيضاً بالترجمة: <b dir="auto">${esc(d.alt)}</b>`;
+  if(!d.ok){if(!more)$('#wsres').innerHTML=`<div class="empty"><b>لا نتائج</b>${esc(d.error||'')}</div>`;else{toast('لا مزيد من النتائج');$('#wsmore')?.remove()}return}
+  const have=new Set(WSRES.map(r=>r.link));WSRES=WSRES.concat(d.results.filter(r=>!have.has(r.link)));wsRender(d.via)}
+ catch(e){if(!more)$('#wsres').innerHTML='<div class="empty"><b>تعذّر البحث</b>تحقق من الاتصال بالإنترنت.</div>'}
  finally{$('#wsgo').disabled=false}}
-function wsRender(){const srt=($('#wssort')||{}).value||'rel';let l=WSRES.map((r,i)=>({...r,n:i+1}));
- if(srt==='new')l.sort((a,b)=>b.published-a.published);if(srt==='old')l.sort((a,b)=>a.published-b.published);
- $('#wslist').innerHTML=l.map(r=>`<article class="box wsitem"><div class="meta"><b class="src">${esc(r.source||r.site)}</b><span>${wsDate(r.published)}</span><span class="muted">[${r.n}]</span></div>
-  <h3 class="ttl">${esc(r.title_ar||r.title)}</h3>${r.title_ar?`<p class="orig" dir="auto">${esc(r.title)}</p>`:''}
-  <div class="dlgacts"><button class="ibtn" data-wsopen="${r.n-1}">${ico('open')}افتح المصدر</button><button class="ibtn" data-wsmore="${r.n-1}">${ico('globe')}ابحث عن المزيد</button></div></article>`).join('')}
-async function wsOpen(i,btn){const r=WSRES[i];if(!r)return;btn.disabled=true;toast('جارٍ فتح المصدر…');
+function wsRender(via){
+ $('#wsres').innerHTML=`<div class="wshead"><span class="count">نحو ${WSRES.length} نتيجة${via?' · '+esc(via):''}</span><button class="ibtn primary" id="wsaibtn" type="button">${ico('bolt')}نظرة عامة بالذكاء الاصطناعي</button></div>
+ <div id="wslist">${WSRES.map((r,i)=>`<article class="gsres">
+  <div class="gsite"><img src="/icon/${encodeURIComponent(r.site||'')}" alt="" loading="lazy" onerror="this.remove()"><div><b>${esc(r.source||r.site)}</b><span dir="ltr">${esc(wsCrumb(r.link))}</span></div></div>
+  <h3><button class="wsttl" data-wsread="${i}">${esc(r.title_ar||r.title)}</button></h3>
+  ${r.title_ar?`<p class="orig" dir="auto">${esc(r.title)}</p>`:''}
+  <p class="gsnip">${r.published?`<time>${wsDate(r.published)}</time> — `:''}${esc((r.summary||'').slice(0,260))}</p>
+  <div class="gsacts"><button class="lnk" data-wsread="${i}">${ico('news')}اقرأ مترجماً</button><a class="lnk" data-wsopen="${i}" href="/wsgo?${new URLSearchParams({link:r.link,title:r.title,site:r.site||''})}" target="_blank" rel="noopener">${ico('open')}افتح الموقع</a><button class="lnk" data-wsmore="${i}">${ico('globe')}نتائج مشابهة</button></div>
+ </article>`).join('')}</div>
+ ${WSTAB!=='news'&&WSPAGE<5?'<div class="gsmorewrap"><button class="ibtn" id="wsmore" type="button">المزيد من النتائج</button></div>':''}`}
+async function wsOpen(i,btn){const r=WSRES[i];if(!r)return;toast('جارٍ فتح الموقع…');
  try{const d=await api('/api/websearch/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({link:r.link,title:r.title,site:r.site})});
-  if(!d.found&&d.found!==undefined)toast('لم يُعثر على رابط المقال، فُتحت نتائج البحث عنه');
-  if(window.AndroidBridge&&AndroidBridge.openExternal)AndroidBridge.openExternal(d.link);else window.open(d.link,'_blank','noopener')}
- catch(e){toast('تعذّر فتح المصدر')}finally{btn.disabled=false}}
-async function wsAI(){if(!WSRES.length)return;const out=$('#wsai');WSTXT='';out.innerHTML='<div class="box wsaibox"><div class="spinner">جارٍ كتابة الملخص…</div></div>';$('#wsaibtn').disabled=true;
+  if(d.found===false)toast('لم يُعثر على رابط المقال، فُتحت نتائج البحث عنه');AndroidBridge.openExternal(d.link)}
+ catch(e){toast('تعذّر فتح الموقع')}}
+async function wsAI(){if(!WSRES.length)return;const out=$('#wsai');WSTXT='';out.innerHTML='<div class="box wsaibox"><div class="spinner">جارٍ كتابة النظرة العامة…</div></div>';$('#wsaibtn').disabled=true;
  try{const r=await fetch('/api/websearch/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:WSQ,results:WSRES.slice(0,25).map(x=>({title:x.title_ar||x.title,source:x.source,published:x.published,summary:x.summary}))})});
   const rd=r.body.getReader(),dec=new TextDecoder();
   while(true){const {done,value}=await rd.read();if(done)break;WSTXT+=dec.decode(value,{stream:true});WSTXT=WSTXT.split('[[WAIT]]').join('').split('[[END]]').join('');
    const k=WSTXT.indexOf('[[ERROR]]');if(k>=0){const err=WSTXT.slice(k+9);WSTXT=WSTXT.slice(0,k);if(!WSTXT.trim()){out.innerHTML=`<div class="empty">${esc(err)}</div>`;return}toast(err.slice(0,140));break}
-   out.innerHTML=`<div class="box wsaibox"><h4>ملخص بالذكاء الاصطناعي</h4>${md(WSTXT)}</div>`}
-  out.innerHTML=`<div class="box wsaibox"><h4>ملخص بالذكاء الاصطناعي</h4>${md(WSTXT)}<p class="muted small">الأرقام بين القوسين تشير إلى ترتيب النتائج أدناه. راجع المصادر قبل الاعتماد على الملخص.</p></div>`}
+   out.innerHTML=`<div class="box wsaibox"><h4>نظرة عامة بالذكاء الاصطناعي</h4>${md(WSTXT)}</div>`}
+  out.innerHTML=`<div class="box wsaibox"><h4>نظرة عامة بالذكاء الاصطناعي</h4>${md(WSTXT)}<p class="muted small">الأرقام بين القوسين تشير إلى ترتيب النتائج أدناه. راجع المصادر قبل الاعتماد عليها.</p></div>`}
  catch(e){out.innerHTML='<div class="empty">تعذّر الاتصال بالذكاء الاصطناعي.</div>'}finally{const b=$('#wsaibtn');if(b)b.disabled=false}}
-function wsFrom(text,ts){setView('websearch');$('#wsq').value=text;
- if(ts){const d=new Date((ts-30*86400)*1000);$('#wsafter').value=d.toISOString().slice(0,10)}else $('#wsafter').value='';
- $('#wsbefore').value='';wsSearch()}
-$('#wsgo').addEventListener('click',wsSearch);
+function wsSetTab(t){WSTAB=t;document.querySelectorAll('[data-wstab]').forEach(b=>b.classList.toggle('on',b.dataset.wstab===t));if(WSQ)wsSearch()}
+function wsFrom(text,ts){setView('websearch');$('#wsq').value=text;wsSetTabSilent('news');
+ if(ts){$('#wstime').value='custom';$('#wsdates').hidden=false;$('#wsafter').value=new Date((ts-30*86400)*1000).toISOString().slice(0,10);$('#wsbefore').value=''}
+ else{$('#wstime').value='any';$('#wsdates').hidden=true}
+ wsSearch()}
+function wsSetTabSilent(t){WSTAB=t;document.querySelectorAll('[data-wstab]').forEach(b=>b.classList.toggle('on',b.dataset.wstab===t))}
+$('#wsgo').addEventListener('click',()=>wsSearch());
 $('#wsq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();wsSearch()}});
-document.addEventListener('change',e=>{if(e.target.id==='wssort')wsRender()});
+document.addEventListener('change',e=>{if(e.target.id==='wstime'){$('#wsdates').hidden=e.target.value!=='custom';if(e.target.value==='custom'&&WSTAB!=='news')wsSetTabSilent('news');if(WSQ&&e.target.value!=='custom')wsSearch()}if(e.target.id==='wslang'&&WSQ)wsSearch()});
 document.addEventListener('click',e=>{
  if(e.target.closest('#wsaibtn'))return wsAI();
- const o=e.target.closest('[data-wsopen]');if(o)return wsOpen(+o.dataset.wsopen,o);
+ if(e.target.closest('#wsmore'))return wsSearch(true);
+ const tb=e.target.closest('[data-wstab]');if(tb)return wsSetTab(tb.dataset.wstab);
+ const o=e.target.closest('[data-wsopen]');if(o&&window.AndroidBridge&&AndroidBridge.openExternal){e.preventDefault();return wsOpen(+o.dataset.wsopen,o)}
+ const rd=e.target.closest('[data-wsread]');if(rd)return wsRead(+rd.dataset.wsread,rd);
  const m=e.target.closest('[data-wsmore]');if(m){const r=WSRES[+m.dataset.wsmore];return wsFrom(r.title,r.published)}
  const w=e.target.closest('[data-websearch]');if(w){const it=ITEMS.get(w.dataset.websearch)||CUR.item||{};const d=$('#dlg');d.open&&d.close();
   wsFrom(it.title||it.title_ar||'',it.published)}});
+
+/* فتح نتيجة البحث في نافذة المقال: النص الكامل مترجماً، والحفظ وPDF وغيرها */
+async function wsRead(i,btn){const r=WSRES[i];if(!r)return;if(btn.dataset.busy)return;btn.dataset.busy='1';toast('جارٍ فتح المقال…');
+ try{const d=await api('/api/websearch/item',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(r)});
+  ITEMS.set(d.item.id,d.item);openItem(d.item.id)}
+ catch(e){toast('تعذّر فتح المقال')}finally{delete btn.dataset.busy}}

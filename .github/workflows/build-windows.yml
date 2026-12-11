@@ -33,7 +33,7 @@ jobs:
       - name: تثبيت المكتبات
         run: |
           python -m pip install --upgrade pip
-          pip install flask feedparser requests deep-translator curl_cffi trafilatura pywebview pyinstaller
+          pip install flask feedparser requests deep-translator curl_cffi trafilatura pywebview pypdf pyinstaller
 
       - name: رقم الإصدار
         id: ver
