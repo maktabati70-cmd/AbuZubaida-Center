@@ -11,6 +11,7 @@ const S={cat:'dash',hours:0,source:'',tag:'',q:'',page:1,per:30,total:0,ids:new 
 const CF={q:'',region:'',cat:''};
 const TITLE_DEFAULT='مركز أبو زبيدة للتتبع والرصد';
 const DESC={
+ websearch:'ابحث عن أي خبر قديم أو موضوع في أخبار الشبكة، واحصل على ملخص يربط النتائج ببعضها.',
  accounts:'ابحث عن أي اسم أو كلمة في مواقع التواصل، مع الحسابات الرسمية للجهات والشخصيات العامة وعدد مرات ذكرها في مواد المركز.',
  focus:'كل ما يخص موضوع التركيز الذي اخترته، الأحدث أولاً. وفي باقي الصفحات تتقدّم هذه المواد على غيرها.',
  settings:'التحديث التلقائي، والفتح من الجوال، ووضع الشاشة الكبيرة.',
@@ -43,8 +44,8 @@ const DESC={
  books:'كتب صدرت خلال آخر سنتين عن الإرهاب والحروب والسياسة والأمن والاستخبارات، مع غلافها وملخصها المترجم ورابطها.',
  health:'حالة كل مصدر في آخر دورة جلب. المصادر التي لا يعمل رابطها تُجلب عبر بحث أخبار Google لنفس الموقع.'
 };
-const CODES={accounts:'OSINT / ACCOUNTS',focus:'FOCUS / PRIORITY',research:'SEARCH / CENTERS',settings:'SYSTEM / SETTINGS',ask:'QUERY / ASK',sanctions:'DESIGNATIONS / SANCTIONS',cases:'CASE FILES',archive:'EVIDENCE / ARCHIVE',official:'SEC-11 / OFFICIAL',map:'GEO / LIVE-MAP',alerts:'EARLY WARNING / ALERTS',bot:'RELAY / TELEGRAM-BOT',writer:'STUDIO / WRITER',qual:'CRITICAL / EVENTS',dash:'COMMAND / OVERVIEW',all:'ALL-SOURCES',world:'SEC-01 / GLOBAL',arab:'SEC-02 / ARAB',think_global:'SEC-03 / THINK-TANKS',think_arab:'SEC-04 / ARAB-RESEARCH',terror:'SEC-05 / COUNTER-TERRORISM',war:'SEC-06 / CONFLICT',economy:'SEC-07 / ECONOMY',tweets:'SEC-08 / TELEGRAM',keywords:'SEC-09 / WATCHLIST',intel:'SEC-10 / SECURITY-INTEL',countries:'GEO / COUNTRIES',books:'LIBRARY / BOOKS',centers:'DIRECTORY / CENTERS',saved:'ARCHIVE / SAVED',health:'SYSTEM / SOURCES'};
-const EXTRA={accounts:'البحث في مواقع التواصل',focus:'التركيز',research:'البحث في مواد المراكز',settings:'الإعدادات',ask:'اسأل المركز',sanctions:'العقوبات والتصنيفات',cases:'ملفات القضايا',archive:'الأرشيف والعناوين المعدّلة',map:'الخريطة التفاعلية',alerts:'الإنذار المبكر',bot:'بوت تيليغرام',writer:'كاتب المقالات والدراسات',qual:'أخبار نوعية',dash:'لوحة القيادة',all:'كل الأخبار',countries:'الدول',books:'مكتبة الكتب',centers:'دليل المراكز',saved:'المحفوظات',health:'صحة المصادر والترجمة'};
+const CODES={websearch:'WEB / SEARCH',accounts:'OSINT / ACCOUNTS',focus:'FOCUS / PRIORITY',research:'SEARCH / CENTERS',settings:'SYSTEM / SETTINGS',ask:'QUERY / ASK',sanctions:'DESIGNATIONS / SANCTIONS',cases:'CASE FILES',archive:'EVIDENCE / ARCHIVE',official:'SEC-11 / OFFICIAL',map:'GEO / LIVE-MAP',alerts:'EARLY WARNING / ALERTS',bot:'RELAY / TELEGRAM-BOT',writer:'STUDIO / WRITER',qual:'CRITICAL / EVENTS',dash:'COMMAND / OVERVIEW',all:'ALL-SOURCES',world:'SEC-01 / GLOBAL',arab:'SEC-02 / ARAB',think_global:'SEC-03 / THINK-TANKS',think_arab:'SEC-04 / ARAB-RESEARCH',terror:'SEC-05 / COUNTER-TERRORISM',war:'SEC-06 / CONFLICT',economy:'SEC-07 / ECONOMY',tweets:'SEC-08 / TELEGRAM',keywords:'SEC-09 / WATCHLIST',intel:'SEC-10 / SECURITY-INTEL',countries:'GEO / COUNTRIES',books:'LIBRARY / BOOKS',centers:'DIRECTORY / CENTERS',saved:'ARCHIVE / SAVED',health:'SYSTEM / SOURCES'};
+const EXTRA={websearch:'بحث في الشبكة',accounts:'البحث في مواقع التواصل',focus:'التركيز',research:'البحث في مواد المراكز',settings:'الإعدادات',ask:'اسأل المركز',sanctions:'العقوبات والتصنيفات',cases:'ملفات القضايا',archive:'الأرشيف والعناوين المعدّلة',map:'الخريطة التفاعلية',alerts:'الإنذار المبكر',bot:'بوت تيليغرام',writer:'كاتب المقالات والدراسات',qual:'أخبار نوعية',dash:'لوحة القيادة',all:'كل الأخبار',countries:'الدول',books:'مكتبة الكتب',centers:'دليل المراكز',saved:'المحفوظات',health:'صحة المصادر والترجمة'};
 const P={
  radar:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.4-6.4"/>',
  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -80,7 +81,7 @@ const P={
  pdf:'<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 16h4"/>',
  swap:'<path d="M7 7h12l-3-3M17 17H5l3 3"/>'
 };
-const CICON={accounts:'search',focus:'target',research:'centers',settings:'gear',ask:'search',sanctions:'shield',cases:'centers',archive:'bookmark',official:'columns',map:'globe',alerts:'bell',bot:'send',writer:'pen',qual:'bolt',dash:'radar',all:'grid',world:'globe',arab:'news',think_global:'columns',think_arab:'building',terror:'shield',war:'target',economy:'chart',tweets:'send',keywords:'search',intel:'lock',countries:'flag',country:'flag',books:'book',centers:'centers',saved:'bookmark',health:'pulse'};
+const CICON={websearch:'globe',accounts:'search',focus:'target',research:'centers',settings:'gear',ask:'search',sanctions:'shield',cases:'centers',archive:'bookmark',official:'columns',map:'globe',alerts:'bell',bot:'send',writer:'pen',qual:'bolt',dash:'radar',all:'grid',world:'globe',arab:'news',think_global:'columns',think_arab:'building',terror:'shield',war:'target',economy:'chart',tweets:'send',keywords:'search',intel:'lock',countries:'flag',country:'flag',books:'book',centers:'centers',saved:'bookmark',health:'pulse'};
 const ico=(n)=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]||''}</svg>`;
 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -179,7 +180,7 @@ function navi(key,name,color,count,ratio){if(phoneOff(key))return'';return `<but
 function renderNav(){
  const sum=META.categories.reduce((a,c)=>a+c.day,0);
  const max=Math.max(1,...META.categories.map(c=>c.day));
- let h='<div class="navgrp">COMMAND</div>'+navi('dash','لوحة القيادة','var(--acc)','')+navi('qual','أخبار نوعية','var(--red)',QSTATS?QSTATS.total:'')+navi('alerts','الإنذار المبكر','#F59E0B',ALN||'')+navi('map','الخريطة التفاعلية','var(--acc)','')+navi('ask','اسأل المركز','var(--acc)','')+navi('accounts','البحث في مواقع التواصل','var(--acc)','')+(FOCUS.on?navi('focus','التركيز: '+FOCUS.terms.join('، '),'var(--gold)',FOCUS.day||''):'')+navi('all','كل الأخبار','var(--acc)',sum);
+ let h='<div class="navgrp">COMMAND</div>'+navi('dash','لوحة القيادة','var(--acc)','')+navi('qual','أخبار نوعية','var(--red)',QSTATS?QSTATS.total:'')+navi('alerts','الإنذار المبكر','#F59E0B',ALN||'')+navi('map','الخريطة التفاعلية','var(--acc)','')+navi('ask','اسأل المركز','var(--acc)','')+navi('websearch','بحث في الشبكة','var(--acc)','')+navi('accounts','البحث في مواقع التواصل','var(--acc)','')+(FOCUS.on?navi('focus','التركيز: '+FOCUS.terms.join('، '),'var(--gold)',FOCUS.day||''):'')+navi('all','كل الأخبار','var(--acc)',sum);
  h+='<div class="navgrp">SECTIONS / الأقسام</div>';
  META.categories.forEach(c=>h+=navi(c.key,c.name,c.color,c.day,c.key==='tweets'||c.key==='keywords'?null:c.day/max));
  h+='<div class="navgrp">TOOLS / الأدوات</div>'+navi('centers','دليل المراكز','var(--acc)',CENTERS.length||'')+navi('countries','الدول','var(--acc)',CTY.length||'')+navi('books','مكتبة الكتب','var(--gold)',BOOKS_N||'')+navi('writer','كاتب المقالات','var(--acc)','')+navi('bot','بوت تيليغرام','#38BDF8',BOTON?'يعمل':'')+navi('sanctions','العقوبات والتصنيفات','#E11D48',META.sanc_new||'')+navi('cases','ملفات القضايا','var(--gold)','')+navi('archive','الأرشيف','var(--acc)','')+navi('saved','المحفوظات','var(--gold)',savedList().length||'')+navi('settings','الإعدادات','var(--muted)','')+navi('health','صحة المصادر والترجمة',META.health.fail||META.tr_stats.down?'var(--red)':'var(--green)',META.health.fail?META.health.fail+' متعطل':'');
@@ -248,10 +249,10 @@ function setView(cat){
  S.cat=cat;S.source='';S.tag='';S.page=1;if(cat!=='center')S.center='';if(cat!=='country')S.country='';
  $('#title').textContent=EXTRA[cat]||CAT[cat]?.name||'';
  $('#desc').textContent=DESC[cat]||'';$('#pcode').textContent=CODES[cat]||'';
- const feedViews=!['accounts','dash','tweets','centers','countries','books','writer','bot','map','alerts','ask','sanctions','cases','archive','settings'].includes(cat);
+ const feedViews=!['websearch','accounts','dash','tweets','centers','countries','books','writer','bot','map','alerts','ask','sanctions','cases','archive','settings'].includes(cat);
  $('#mapview').hidden=cat!=='map';$('#alertsview').hidden=cat!=='alerts';
  $('#setview').hidden=cat!=='settings';
- $('#askview').hidden=cat!=='ask';$('#accview').hidden=cat!=='accounts';$('#sancview').hidden=cat!=='sanctions';$('#casesview').hidden=cat!=='cases';$('#archview').hidden=cat!=='archive';
+ $('#askview').hidden=cat!=='ask';$('#accview').hidden=cat!=='accounts';$('#webview').hidden=cat!=='websearch';$('#sancview').hidden=cat!=='sanctions';$('#casesview').hidden=cat!=='cases';$('#archview').hidden=cat!=='archive';
  $('#writerview').hidden=cat!=='writer';
  $('#botview').hidden=cat!=='bot';
  $('#pagehead').hidden=cat==='center'||cat==='country';
@@ -985,6 +986,7 @@ function dlgHtml(it){
    </div><span class="sep"></span>
    <div class="grp">
     ${it.link?`<a class="ibtn primary" href="/go/${it.id}" target="_blank" rel="noopener">${ico('link')}فتح في موقعه</a>`:''}
+    <button class="ibtn" data-websearch="${it.id}">${ico('globe')}ابحث عنه في الشبكة</button>
     <button class="ibtn${isSaved(it.id)?' saved':''}" data-save="${it.id}" aria-pressed="${isSaved(it.id)}">${ico('bookmark')}${isSaved(it.id)?'محفوظ':'حفظ'}</button>
     <button class="ibtn" data-copy="${it.id}">${ico('copy')}نسخ</button>
     ${CENTER_SET.has(it.source_ar)?`<button class="ibtn" data-center="${esc(it.source_ar)}">${ico('centers')}مواد المركز</button>`:''}
@@ -1119,7 +1121,7 @@ document.addEventListener('click',e=>{
  if(ds.blang!==undefined){BF.lang=ds.blang;document.querySelectorAll('#blang button').forEach(b=>b.classList.toggle('on',b===t));return loadBooks()}
  if(ds.book)return openBook(ds.book);
  if(ds.booktr)return translateBook(ds.booktr);
- if(ds.tag){$('#dlg').open&&$('#dlg').close();if(['accounts','saved','health','centers','dash','tweets','countries','books','writer','bot','map','alerts','ask','sanctions','cases','archive','settings'].includes(S.cat))setView('all');S.tag=ds.tag;renderActiveTag();if(S.cat==='center')renderCenterHead();if(S.cat==='country')renderCountryHead();if(META)renderTags();load(true);return}
+ if(ds.tag){$('#dlg').open&&$('#dlg').close();if(['websearch','accounts','saved','health','centers','dash','tweets','countries','books','writer','bot','map','alerts','ask','sanctions','cases','archive','settings'].includes(S.cat))setView('all');S.tag=ds.tag;renderActiveTag();if(S.cat==='center')renderCenterHead();if(S.cat==='country')renderCountryHead();if(META)renderTags();load(true);return}
  if(ds.hours!==undefined){S.hours=+ds.hours;document.querySelectorAll('#hours button').forEach(b=>b.classList.toggle('on',b===t));if(S.cat!=='saved')load(true);return}
  if(ds.cregion!==undefined){CF.region=ds.cregion;document.querySelectorAll('#cregion button').forEach(b=>b.classList.toggle('on',b===t));CMP=1;searchCenterItems();return renderCenterGrid()}
  if(ds.ccat!==undefined){CF.cat=ds.ccat;document.querySelectorAll('#ccat button').forEach(b=>b.classList.toggle('on',b===t));CMP=1;searchCenterItems();return renderCenterGrid()}
@@ -1336,3 +1338,46 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-accq]');if
 /* الهاتف: روابط الحسابات تُفتح في تطبيقاتها أو المتصفح */
 document.addEventListener('click',e=>{if(!isAnd()||!window.AndroidBridge||!AndroidBridge.openExternal)return;
  const a=e.target.closest('#accres a[href^="http"]');if(!a)return;e.preventDefault();AndroidBridge.openExternal(a.href)},true);
+
+/* بحث في الشبكة: أخبار Google مجاناً + ملخص بالذكاء الاصطناعي */
+let WSRES=[],WSQ='',WSTXT='';
+function wsDate(ts){if(!ts)return'';const d=new Date(ts*1000);return d.toLocaleDateString('ar',{year:'numeric',month:'short',day:'numeric'})}
+async function wsSearch(){const qv=$('#wsq').value.trim();if(qv.length<2){toast('اكتب ما تريد البحث عنه');$('#wsq').focus();return}
+ WSQ=qv;$('#wsai').innerHTML='';const box=$('#wsres');box.innerHTML='<div class="spinner">جارٍ البحث في الشبكة وترجمة العناوين…</div>';$('#wsgo').disabled=true;
+ try{const d=await api('/api/websearch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:qv,lang:$('#wslang').value,kind:$('#wskind').value,after:$('#wsafter').value,before:$('#wsbefore').value})});
+  if(!d.ok){box.innerHTML=`<div class="empty"><b>لا نتائج</b>${esc(d.error||'')}</div>`;return}
+  WSRES=d.results;
+  box.innerHTML=`<div class="wshead"><span class="count">${WSRES.length} نتيجة من ${esc(d.via)}</span><select id="wssort" aria-label="الترتيب"><option value="rel">الأكثر صلة</option><option value="new">الأحدث</option><option value="old">الأقدم</option></select><button class="ibtn primary" id="wsaibtn" type="button">${ico('bolt')}ملخص بالذكاء الاصطناعي</button></div><div id="wslist"></div>`;
+  wsRender()}
+ catch(e){box.innerHTML='<div class="empty"><b>تعذّر البحث</b>تحقق من الاتصال بالإنترنت.</div>'}
+ finally{$('#wsgo').disabled=false}}
+function wsRender(){const srt=($('#wssort')||{}).value||'rel';let l=WSRES.map((r,i)=>({...r,n:i+1}));
+ if(srt==='new')l.sort((a,b)=>b.published-a.published);if(srt==='old')l.sort((a,b)=>a.published-b.published);
+ $('#wslist').innerHTML=l.map(r=>`<article class="item wsitem"><div class="meta"><b class="src">${esc(r.source||r.site)}</b><span>${wsDate(r.published)}</span><span class="muted">[${r.n}]</span></div>
+  <h3 class="ttl">${esc(r.title_ar||r.title)}</h3>${r.title_ar?`<p class="orig" dir="auto">${esc(r.title)}</p>`:''}
+  <div class="dlgacts"><button class="ibtn" data-wsopen="${r.n-1}">${ico('open')}افتح المصدر</button><button class="ibtn" data-wsmore="${r.n-1}">${ico('globe')}ابحث عن المزيد</button></div></article>`).join('')}
+async function wsOpen(i,btn){const r=WSRES[i];if(!r)return;btn.disabled=true;toast('جارٍ فتح المصدر…');
+ try{const d=await api('/api/websearch/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({link:r.link,title:r.title,site:r.site})});
+  if(!d.found&&d.found!==undefined)toast('لم يُعثر على رابط المقال، فُتحت نتائج البحث عنه');
+  if(window.AndroidBridge&&AndroidBridge.openExternal)AndroidBridge.openExternal(d.link);else window.open(d.link,'_blank','noopener')}
+ catch(e){toast('تعذّر فتح المصدر')}finally{btn.disabled=false}}
+async function wsAI(){if(!WSRES.length)return;const out=$('#wsai');WSTXT='';out.innerHTML='<div class="box wsaibox"><div class="spinner">جارٍ كتابة الملخص…</div></div>';$('#wsaibtn').disabled=true;
+ try{const r=await fetch('/api/websearch/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:WSQ,results:WSRES.slice(0,25).map(x=>({title:x.title_ar||x.title,source:x.source,published:x.published,summary:x.summary}))})});
+  const rd=r.body.getReader(),dec=new TextDecoder();
+  while(true){const {done,value}=await rd.read();if(done)break;WSTXT+=dec.decode(value,{stream:true});WSTXT=WSTXT.split('[[WAIT]]').join('').split('[[END]]').join('');
+   const k=WSTXT.indexOf('[[ERROR]]');if(k>=0){const err=WSTXT.slice(k+9);WSTXT=WSTXT.slice(0,k);if(!WSTXT.trim()){out.innerHTML=`<div class="empty">${esc(err)}</div>`;return}toast(err.slice(0,140));break}
+   out.innerHTML=`<div class="box wsaibox"><h4>ملخص بالذكاء الاصطناعي</h4>${md(WSTXT)}</div>`}
+  out.innerHTML=`<div class="box wsaibox"><h4>ملخص بالذكاء الاصطناعي</h4>${md(WSTXT)}<p class="muted small">الأرقام بين القوسين تشير إلى ترتيب النتائج أدناه. راجع المصادر قبل الاعتماد على الملخص.</p></div>`}
+ catch(e){out.innerHTML='<div class="empty">تعذّر الاتصال بالذكاء الاصطناعي.</div>'}finally{const b=$('#wsaibtn');if(b)b.disabled=false}}
+function wsFrom(text,ts){setView('websearch');$('#wsq').value=text;
+ if(ts){const d=new Date((ts-30*86400)*1000);$('#wsafter').value=d.toISOString().slice(0,10)}else $('#wsafter').value='';
+ $('#wsbefore').value='';wsSearch()}
+$('#wsgo').addEventListener('click',wsSearch);
+$('#wsq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();wsSearch()}});
+document.addEventListener('change',e=>{if(e.target.id==='wssort')wsRender()});
+document.addEventListener('click',e=>{
+ if(e.target.closest('#wsaibtn'))return wsAI();
+ const o=e.target.closest('[data-wsopen]');if(o)return wsOpen(+o.dataset.wsopen,o);
+ const m=e.target.closest('[data-wsmore]');if(m){const r=WSRES[+m.dataset.wsmore];return wsFrom(r.title,r.published)}
+ const w=e.target.closest('[data-websearch]');if(w){const it=ITEMS.get(w.dataset.websearch)||CUR.item||{};const d=$('#dlg');d.open&&d.close();
+  wsFrom(it.title||it.title_ar||'',it.published)}});

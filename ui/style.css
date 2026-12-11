@@ -1024,3 +1024,19 @@ button,.ibtn,.navi,.lnk,.tag,a.accl{-webkit-tap-highlight-color:transparent}
 button:not(:disabled):active,.ibtn:not(:disabled):active,.navi:active,.tag:active,a.accl:active{opacity:.75;transform:scale(.97)}
 button:disabled,.ibtn:disabled{opacity:.55;cursor:default}
 button:focus-visible,.ibtn:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+/* بحث في الشبكة */
+.wsbox{flex-direction:column;align-items:stretch}
+.wsopts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wsopts select,.wsopts input{height:40px;border:1px solid var(--border2);border-radius:var(--r);background:var(--bg2);color:var(--text);padding:0 8px;font:inherit;max-width:100%}
+.wsopts label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.wshead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0 12px}
+.wshead select{height:38px;border:1px solid var(--border2);border-radius:var(--r);background:var(--bg2);color:var(--text);padding:0 8px}
+.wshead .ibtn{margin-inline-start:auto}
+.wsitem .orig{color:var(--muted);font-size:13px;margin:2px 0 6px}
+.wsitem .meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
+.wsitem .src{color:var(--acc2)}
+.wsaibox{padding:14px;margin-bottom:14px;line-height:1.9}
+.wsaibox h4{margin:0 0 8px}
+@media (max-width:760px){.wsopts label{flex:1 1 45%}.wsopts label input{flex:1}.wsopts select{flex:1 1 45%}.wshead .ibtn{margin-inline-start:0;width:100%}}
+#wsq,#accq{height:46px;font-size:15px;padding:0 12px;border:1px solid var(--border2);border-radius:var(--r);background:var(--bg2);color:var(--text);width:100%}
+.wshead .count{font-family:var(--fd);letter-spacing:0}

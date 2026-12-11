@@ -152,6 +152,21 @@
   </section>
 
   <!-- اسأل المركز -->
+  <section id="webview" hidden>
+    <div class="box askbox wsbox">
+      <input id="wsq" type="search" placeholder="اكتب عنوان الخبر أو الموضوع، بالعربية أو الإنجليزية" maxlength="200" enterkeyhint="search" aria-label="موضوع البحث">
+      <div class="wsopts">
+        <select id="wslang" aria-label="اللغة"><option value="both">العربية والإنجليزية</option><option value="ar">العربية</option><option value="en">الإنجليزية</option></select>
+        <select id="wskind" aria-label="النوع"><option value="all">كل النتائج</option><option value="research">دراسات وتحليلات</option></select>
+        <label>من <input id="wsafter" type="date"></label>
+        <label>إلى <input id="wsbefore" type="date"></label>
+        <button class="ibtn primary" id="wsgo" type="button">ابحث</button>
+      </div>
+    </div>
+    <p class="accnote">بحث مجاني في أخبار Google عن أي خبر قديم أو موضوع، مع ترجمة العناوين، وملخص بالذكاء الاصطناعي عند الطلب.</p>
+    <div id="wsai"></div>
+    <div id="wsres"></div>
+  </section>
   <section id="accview" hidden>
     <div class="box askbox">
       <input id="accq" type="search" placeholder="اكتب أي اسم أو كلمة" maxlength="80" enterkeyhint="search" aria-label="اسم الجهة أو الشخصية">

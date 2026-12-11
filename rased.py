@@ -45,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, quote_plus, unquote, urljoin, urlparse
 
-VERSION = "2026.12.08.6"
+VERSION = "2026.12.11"
 
 
 def _no_console_window():
@@ -4632,6 +4632,145 @@ def api_ask_stream():
             yield from fn(prompt, 2500, system=ASK_SYSTEM, min_words=0)
         except Exception as e:
             yield f"\n[[ERROR]] تعذّر الاتصال: {str(e)[:150]}"
+    return Response(gen(), mimetype="text/plain; charset=utf-8", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"})
+
+
+# ───────────────────────── بحث في الشبكة ─────────────────────────
+# البحث في أخبار Google (مجاناً) عن أي خبر قديم أو موضوع، مع ملخص بالذكاء الاصطناعي اختياري
+WEB_SYSTEM = """أنت محلل في مركز رصد. أمامك نتائج بحث في الأخبار عن موضوع واحد.
+اكتب بالعربية الفصحى ملخصاً تحليلياً موجزاً: ماذا حدث، وكيف تطوّر الموضوع زمنياً، ومن هي الأطراف، وما الدراسات أو التحليلات البارزة إن وُجدت.
+- اذكر رقم المصدر بين قوسين مربعين بعد كل معلومة، مثل [3].
+- لا تضف معلومات من خارج النتائج، وإن لم تكفِ فقل ذلك.
+- عناوين قصيرة ونقاط عند الحاجة، بلا مقدمات ولا خاتمة."""
+
+
+def _web_results(query, lang, limit=40):
+    out = []
+    for e in fetch_rss(gnews_url(query, lang))[:limit]:
+        title = clean(e.get("title", ""))
+        src = (e.get("source") or {})
+        pub = src.get("title") or ""
+        if " - " in title:
+            title, tail = title.rsplit(" - ", 1)
+            pub = pub or tail
+        site = ""
+        try:
+            site = urlparse(src.get("href") or "").netloc.replace("www.", "")
+        except Exception:
+            pass
+        out.append({"title": title.strip(), "source": pub.strip(), "site": site, "link": e.get("link", ""),
+                    "published": int(parse_time(e)), "lang": lang,
+                    "summary": TAG_RE.sub(" ", html.unescape(e.get("summary", "") or ""))[:300].strip()})
+    return out
+
+
+def _bing_results(query, limit=30):
+    """بديل حين تُوقفنا أخبار Google مؤقتاً: نتائج Bing بروابط مباشرة."""
+    r = requests.get("https://www.bing.com/search", params={"q": query, "format": "rss", "count": str(limit)},
+                     headers=HEADERS, timeout=12)
+    out = []
+    for it in re.findall(r"<item>(.*?)</item>", r.text if r.status_code == 200 else "", re.S):
+        g = lambda k: html.unescape((re.search(rf"<{k}>(.*?)</{k}>", it, re.S) or [None, ""])[1]).strip()
+        link = g("link")
+        if not link.startswith("http"):
+            continue
+        ts = _date_from(link, g("pubDate"))
+        out.append({"title": TAG_RE.sub("", g("title")), "source": urlparse(link).netloc.replace("www.", ""),
+                    "site": urlparse(link).netloc.replace("www.", ""), "link": link, "published": int(ts or 0),
+                    "lang": "", "summary": TAG_RE.sub(" ", g("description"))[:300]})
+    return out
+
+
+@app.post("/api/websearch")
+def api_websearch():
+    b = request.get_json(silent=True) or {}
+    qtext = clean(b.get("q") or "")[:200]
+    if len(qtext) < 2:
+        return jsonify(ok=False, error="اكتب ما تريد البحث عنه")
+    langs = {"ar": ["ar"], "en": ["en"]}.get(b.get("lang"), ["ar", "en"])
+    query = qtext
+    if b.get("kind") == "research":
+        query += " (study OR report OR analysis OR دراسة OR تقرير OR تحليل)"
+    for k, op in (("after", "after"), ("before", "before")):
+        v = (b.get(k) or "").strip()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            query += f" {op}:{v}"
+    ck = "web:" + hashlib.sha1(json.dumps([query, langs]).encode()).hexdigest()
+    try:
+        st = json.loads(kv_get(ck) or "{}")
+        if st and now() - st["t"] < 3600:
+            return jsonify(ok=True, results=st["r"], via=st["via"], cached=True)
+    except Exception:
+        pass
+    res, via, err = [], "أخبار Google", ""
+    for lg in langs:
+        try:
+            res += _web_results(query, lg)
+        except GNewsPaused:
+            err = "paused"
+        except Exception as e:
+            err = str(e)[:150]
+    if not res:
+        try:
+            res = _bing_results(qtext)
+            via = "Bing"
+        except Exception as e:
+            err = err or str(e)[:150]
+    seen, uniq = set(), []
+    for r in res:
+        k_ = re.sub(r"\W+", "", r["title"].lower())[:80]
+        if r["title"] and k_ not in seen:
+            seen.add(k_)
+            uniq.append(r)
+    need = [i for i, r in enumerate(uniq) if r["lang"] != "ar" and not re.search(r"[\u0600-\u06FF]", r["title"])][:40]
+    if need:                                     # ترجمة عناوين النتائج الأجنبية
+        try:
+            tr = translate_many([uniq[i]["title"] for i in need])
+            for i, t in zip(need, tr):
+                if t:
+                    uniq[i]["title_ar"] = t
+        except Exception:
+            pass
+    if not uniq:
+        msg = ("أخبار Google أوقفت الطلبات مؤقتاً لكثرتها، أعد المحاولة بعد دقائق." if err == "paused"
+               else "لا توجد نتائج. جرّب كلمات أقل أو فترة أوسع." if not err else "تعذّر الاتصال بمحرك البحث، تحقق من الإنترنت.")
+        return jsonify(ok=False, error=msg)
+    kv_set(ck, json.dumps({"t": now(), "r": uniq, "via": via}, ensure_ascii=False))
+    return jsonify(ok=True, results=uniq, via=via)
+
+
+@app.post("/api/websearch/open")
+def api_websearch_open():
+    """رابط نتيجة قابل للفتح: نفك رابط Google أو نبحث عن الخبر في موقعه."""
+    b = request.get_json(silent=True) or {}
+    link = b.get("link") or ""
+    if not is_gnews(link):
+        return jsonify(ok=True, link=link, pdf=looks_pdf(link))
+    row = {"id": "w" + hashlib.sha1(link.encode()).hexdigest()[:12], "link": link,
+           "title": b.get("title") or "", "source": b.get("site") or ""}
+    real = search_resolve(row) or gnews_decode(link)
+    return jsonify(ok=True, link=real or search_page(row), found=bool(real), pdf=looks_pdf(real or ""))
+
+
+@app.post("/api/websearch/ai")
+def api_websearch_ai():
+    b = request.get_json(silent=True) or {}
+    qtext = (b.get("q") or "").strip()[:200]
+    rs = (b.get("results") or [])[:25]
+    if not rs:
+        return Response("[[ERROR]] لا توجد نتائج لتلخيصها.", mimetype="text/plain; charset=utf-8")
+    parts = [f"الموضوع: {qtext}", "", "نتائج البحث:"]
+    for n_, r in enumerate(rs, 1):
+        d = datetime.fromtimestamp(int(r.get("published") or 0)).strftime("%Y-%m-%d") if r.get("published") else ""
+        parts.append(f"[{n_}] {r.get('source', '')} | {d} | {r.get('title', '')}\n{(r.get('summary') or '')[:250]}")
+    prov = writer_provider()
+    fn = {"free": gen_free, "claude": gen_claude, "gemini": gen_gemini, "ollama": gen_ollama}[prov]
+
+    def gen():
+        try:
+            yield from fn("\n".join(parts), 2000, system=WEB_SYSTEM, min_words=0)
+        except Exception as e:
+            yield f"\n[[ERROR]] تعذّر الاتصال بالذكاء الاصطناعي: {str(e)[:150]}"
     return Response(gen(), mimetype="text/plain; charset=utf-8", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"})
 
 
